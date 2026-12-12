@@ -12,9 +12,9 @@
   var SIDE = 4;
   var VERSION = 4;
   var NAMES = [
-    "Avery", "Blake", "Casey", "Drew",
-    "Ellis", "Finley", "Gray", "Harper",
-    "Indigo", "Jules", "Kai", "Logan",
+    "Avery", "Bennie", "Bill", "Drew",
+    "Eric", "Finley", "Gray", "Harper",
+    "Indigo", "Jules", "Kenneth", "Logan",
     "Morgan", "Noah", "Parker", "Quinn"
   ];
   var PERSON_JOB = [
