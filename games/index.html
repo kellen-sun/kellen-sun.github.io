@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Games — Kellen Sun</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/chrome.css">
+  <style>
+    :root {
+      --bg: #fff;
+      --fg: #111;
+      --muted: #777;
+      --line: #ddd;
+      --link: #333;
+    }
+
+    html.dark {
+      --bg: #111;
+      --fg: #f2f2f2;
+      --muted: #888;
+      --line: #333;
+      --link: #ddd;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--fg);
+      background: var(--bg);
+      transition: background 0.45s ease, color 0.45s ease;
+    }
+
+    .page {
+      width: min(34rem, 88vw);
+      margin: 0 auto;
+      padding: 4.5rem 0 5rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: normal;
+      font-style: italic;
+      color: var(--muted);
+    }
+
+    .note {
+      margin: 0.75rem 0 2.25rem;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .games {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .games li {
+      padding: 1.25rem 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .title {
+      margin: 0;
+      font-size: 1.08rem;
+      line-height: 1.35;
+    }
+
+    .title a {
+      color: var(--link);
+      text-decoration: none;
+    }
+
+    .title a:hover {
+      text-decoration: underline;
+    }
+
+    .desc {
+      margin: 0.4rem 0 0;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .desc a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .desc a:hover {
+      color: var(--fg);
+    }
+
+    .more {
+      margin-top: 2.5rem;
+      font-size: 0.82rem;
+      font-style: italic;
+      color: var(--muted);
+    }
+
+    .more a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .more a:hover {
+      color: var(--fg);
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>games</h1>
+    <p class="note">
+      None of these are my original creations—they're heavily inspired by games I enjoy playing, with small edits to make them feel and play the way I like.
+    </p>
+
+    <ul class="games">
+      <li>
+        <p class="title"><a href="/zigzag/">Zig Zag</a></p>
+        <p class="desc">
+          A minimal reflex game where you steer a line through a narrowing corridor. Built off
+          <a href="https://vladimirslepnev.itch.io/zigzag" target="_blank" rel="noopener">Vladimir Slepnev's ZigZag</a>
+          with a few tweaks and a <a href="/zzlb/">leaderboard</a>.
+        </p>
+      </li>
+      <li>
+        <p class="title"><a href="/cluesbykellen/">Clues by Kellen</a></p>
+        <p class="desc">
+          A daily 4×4 logic grid puzzle where innocents tell the truth and criminals lie. Heavily inspired by
+          <a href="https://cluesbysam.com/" target="_blank" rel="noopener">Clues by Sam</a>,
+          with slight rule and UI edits for how I like to play.
+        </p>
+      </li>
+    </ul>
+
+    <p class="more">
+      <a href="/">home</a>
+      ·
+      <a href="/writings/">writings</a>
+    </p>
+  </div>
+
+  <script src="/assets/chrome.js" defer></script>
+</body>
+</html>
