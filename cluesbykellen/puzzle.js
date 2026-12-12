@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 4;
+  var VERSION = 7;
   var NAMES = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
@@ -24,6 +24,13 @@
     "smith", "tutor", "pilot", "medic"
   ];
   var JOBS = ["baker", "coder", "guard", "medic", "pilot", "poet", "smith", "tutor"];
+  var JOB_PARTITIONS = [
+    [5, 4, 4, 3],
+    [4, 4, 4, 4],
+    [5, 4, 3, 2, 2],
+    [4, 4, 3, 3, 2],
+    [4, 3, 3, 3, 3]
+  ];
   var COLS = ["A", "B", "C", "D"];
   var PEOPLE = NAMES.map(function (name, i) {
     return {
@@ -37,6 +44,24 @@
   var ROW_MASK = [0x000f, 0x00f0, 0x0f00, 0xf000];
   var COL_MASK = [0x1111, 0x2222, 0x4444, 0x8888];
   var CORNER_MASK = (1 << 0) | (1 << 3) | (1 << 12) | (1 << 15);
+  var CENTER_MASK = (1 << 5) | (1 << 6) | (1 << 9) | (1 << 10);
+  var DIAG_MASKS = [
+    (1 << 0) | (1 << 5) | (1 << 10) | (1 << 15),
+    (1 << 3) | (1 << 6) | (1 << 9) | (1 << 12)
+  ];
+  var DIAG_NAMES = ["A1–D4", "D1–A4"];
+  var BETWEEN_LINES = [
+    { a: 0, b: 3, mask: (1 << 1) | (1 << 2) },
+    { a: 4, b: 7, mask: (1 << 5) | (1 << 6) },
+    { a: 8, b: 11, mask: (1 << 9) | (1 << 10) },
+    { a: 12, b: 15, mask: (1 << 13) | (1 << 14) },
+    { a: 0, b: 12, mask: (1 << 4) | (1 << 8) },
+    { a: 1, b: 13, mask: (1 << 5) | (1 << 9) },
+    { a: 2, b: 14, mask: (1 << 6) | (1 << 10) },
+    { a: 3, b: 15, mask: (1 << 7) | (1 << 11) },
+    { a: 0, b: 15, mask: (1 << 5) | (1 << 10) },
+    { a: 3, b: 12, mask: (1 << 6) | (1 << 9) }
+  ];
   // 4-bit connectedness: 1 iff no innocent (0) sits between two criminals (1).
   var CONN4 = [1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1];
   var NB_MASK = new Array(N);
@@ -170,7 +195,28 @@
       case "csame":
         return countBits(m & COL_MASK[clue.a]) === countBits(m & COL_MASK[clue.b]);
       case "job":
-        return countBits(m & JOB_MASK[clue.job]) === clue.k;
+        return countBits(m & (clue.mask != null ? clue.mask : JOB_MASK[clue.job])) === clue.k;
+      case "center":
+      case "diag":
+      case "betw":
+      case "jrow":
+      case "jcol":
+      case "jnb":
+        return countBits(m & clue.mask) === clue.k;
+      case "jobge":
+        return countBits(m & clue.mask) >= clue.k;
+      case "centev":
+      case "diagev":
+      case "jobev":
+        return (countBits(m & clue.mask) & 1) === 0;
+      case "jgt":
+        return countBits(m & clue.mask) > countBits(m & clue.mask2);
+      case "jsame":
+        return countBits(m & clue.mask) === countBits(m & clue.mask2);
+      case "cond":
+        return (((m >>> clue.a) & 1) !== (clue.negA ? 0 : 1)) || holds(clue.q, m);
+      case "relay":
+        return (((m >>> clue.a) & 1) === 0) === holds(clue.q, m);
       case "never":
         return false;
       case "always":
@@ -199,9 +245,56 @@
     return "There are at least " + k + " criminals" + where + ".";
   }
 
+  function buildCast(seed) {
+    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    var names = shuffle(NAMES.slice(), rng);
+    var part = JOB_PARTITIONS[Math.floor(rng() * JOB_PARTITIONS.length)];
+    var pool = shuffle(JOBS.slice(), rng);
+    var activeJobs = pool.slice(0, part.length);
+    var personJob = [];
+    var j, c, i;
+    for (j = 0; j < activeJobs.length; j++) {
+      for (c = 0; c < part[j]; c++) personJob.push(activeJobs[j]);
+    }
+    shuffle(personJob, rng);
+    var jobMask = {};
+    for (j = 0; j < activeJobs.length; j++) jobMask[activeJobs[j]] = 0;
+    var people = new Array(N);
+    for (i = 0; i < N; i++) {
+      jobMask[personJob[i]] |= 1 << i;
+      people[i] = {
+        name: names[i],
+        job: personJob[i],
+        row: (i / SIDE) | 0,
+        col: i % SIDE
+      };
+    }
+    return {
+      names: names,
+      jobs: activeJobs,
+      personJob: personJob,
+      jobMask: jobMask,
+      people: people
+    };
+  }
+
+  function defaultCast() {
+    return {
+      names: NAMES,
+      jobs: JOBS,
+      personJob: PERSON_JOB,
+      jobMask: JOB_MASK,
+      people: PEOPLE
+    };
+  }
+
   var CATALOG = null;
 
-  function buildCatalog() {
+  function buildCatalog(cast) {
+    var curCast = cast || defaultCast();
+    var names = curCast.names;
+    var activeJobs = curCast.jobs;
+    var jobMask = curCast.jobMask;
     var list = [];
     var texts = {};
     var sigs = {};
@@ -214,7 +307,11 @@
       list.push(clue);
     }
 
-    var k, r, c, i, j, nbCount, d, nb, a, b, job, plural;
+    function cap(s) {
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    var k, r, c, i, j, j2, nbCount, d, nb, a, b, job, job2, plural, plural2, mask, cnt;
     var plurals = {
       baker: "bakers",
       coder: "coders",
@@ -367,7 +464,7 @@
         a: i,
         k: 1,
         sig: "bit:" + i + ":1",
-        text: NAMES[i] + " is a criminal."
+        text: names[i] + " is a criminal."
       });
       add({
         family: "identity",
@@ -375,7 +472,7 @@
         a: i,
         k: 0,
         sig: "bit:" + i + ":0",
-        text: NAMES[i] + " is innocent."
+        text: names[i] + " is innocent."
       });
 
       nbCount = countBits(NB_MASK[i]);
@@ -384,14 +481,14 @@
         kind: "nn",
         a: i,
         sig: "nn:" + i,
-        text: "Every neighbor of " + NAMES[i] + " is innocent."
+        text: "Every neighbor of " + names[i] + " is innocent."
       });
       add({
         family: "neighbor",
         kind: "na",
         a: i,
         sig: "na:" + i,
-        text: "Every neighbor of " + NAMES[i] + " is a criminal."
+        text: "Every neighbor of " + names[i] + " is a criminal."
       });
       for (k = 1; k < nbCount; k++) {
         add({
@@ -400,7 +497,7 @@
           a: i,
           k: k,
           sig: "neq:" + i + ":" + k,
-          text: NAMES[i] + " has exactly " + k + " criminal neighbor" + (k === 1 ? "" : "s") + "."
+          text: names[i] + " has exactly " + k + " criminal neighbor" + (k === 1 ? "" : "s") + "."
         });
       }
       add({
@@ -408,7 +505,7 @@
         kind: "nev",
         a: i,
         sig: "nev:" + i,
-        text: NAMES[i] + " has an even number of criminal neighbors."
+        text: names[i] + " has an even number of criminal neighbors."
       });
 
       for (d = 0; d < DIRS.length; d++) {
@@ -421,7 +518,7 @@
           b: d,
           k: 1,
           sig: "orth:" + i + ":" + d + ":1",
-          text: "The person " + DIRS[d].prep + " " + NAMES[i] + " is a criminal."
+          text: "The person " + DIRS[d].prep + " " + names[i] + " is a criminal."
         });
         add({
           family: "ortho",
@@ -430,7 +527,7 @@
           b: d,
           k: 0,
           sig: "orth:" + i + ":" + d + ":0",
-          text: "The person " + DIRS[d].prep + " " + NAMES[i] + " is innocent."
+          text: "The person " + DIRS[d].prep + " " + names[i] + " is innocent."
         });
       }
     }
@@ -443,7 +540,7 @@
           a: a,
           b: b,
           sig: "bothc:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " are both criminals."
+          text: names[a] + " and " + names[b] + " are both criminals."
         });
         add({
           family: "pair",
@@ -451,7 +548,7 @@
           a: a,
           b: b,
           sig: "bothi:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " are both innocent."
+          text: names[a] + " and " + names[b] + " are both innocent."
         });
         add({
           family: "pair",
@@ -459,7 +556,7 @@
           a: a,
           b: b,
           sig: "one:" + a + ":" + b,
-          text: "Exactly one of " + NAMES[a] + " and " + NAMES[b] + " is a criminal."
+          text: "Exactly one of " + names[a] + " and " + names[b] + " is a criminal."
         });
         add({
           family: "pair",
@@ -467,7 +564,7 @@
           a: a,
           b: b,
           sig: "same:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " have the same role."
+          text: names[a] + " and " + names[b] + " have the same role."
         });
       }
     }
@@ -486,40 +583,415 @@
       });
     }
 
-    for (j = 0; j < JOBS.length; j++) {
-      job = JOBS[j];
-      plural = plurals[job];
+    // Center 2x2 clues
+    for (k = 0; k <= 4; k++) {
       add({
-        family: "job",
-        kind: "job",
-        job: job,
-        k: 2,
-        sig: "job:" + job + ":2",
-        text: "Both " + plural + " are criminals."
+        family: "spatial",
+        kind: "center",
+        k: k,
+        mask: CENTER_MASK,
+        size: 4,
+        sig: "center:" + k,
+        text: k === 4
+          ? "Everyone in the center 4 is a criminal."
+          : k === 0
+            ? "Everyone in the center 4 is innocent."
+            : exactlyPhrase(k, " in the center 4")
       });
+    }
+    add({
+      family: "spatial",
+      kind: "centev",
+      mask: CENTER_MASK,
+      size: 4,
+      sig: "centev",
+      text: "The center 4 has an even number of criminals."
+    });
+
+    // Main diagonal clues (A1-D4 and D1-A4)
+    for (d = 0; d < DIAG_MASKS.length; d++) {
+      for (k = 0; k <= 4; k++) {
+        add({
+          family: "spatial",
+          kind: "diag",
+          a: d,
+          k: k,
+          mask: DIAG_MASKS[d],
+          size: 4,
+          sig: "diag:" + d + ":" + k,
+          text: k === 4
+            ? "Everyone on the " + DIAG_NAMES[d] + " diagonal is a criminal."
+            : k === 0
+              ? "Everyone on the " + DIAG_NAMES[d] + " diagonal is innocent."
+              : exactlyPhrase(k, " on the " + DIAG_NAMES[d] + " diagonal")
+        });
+      }
       add({
-        family: "job",
-        kind: "job",
-        job: job,
+        family: "spatial",
+        kind: "diagev",
+        a: d,
+        mask: DIAG_MASKS[d],
+        size: 4,
+        sig: "diagev:" + d,
+        text: "The " + DIAG_NAMES[d] + " diagonal has an even number of criminals."
+      });
+    }
+
+    // Between clues (strictly 2 cells between endpoints on a row, col, or main diagonal)
+    for (i = 0; i < BETWEEN_LINES.length; i++) {
+      var line = BETWEEN_LINES[i];
+      add({
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
         k: 0,
-        sig: "job:" + job + ":0",
-        text: "Both " + plural + " are innocent."
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":0",
+        text: "Everyone between " + names[line.a] + " and " + names[line.b] + " is innocent."
       });
       add({
-        family: "job",
-        kind: "job",
-        job: job,
-        k: 1,
-        sig: "job:" + job + ":1",
-        text: "Exactly one " + job + " is a criminal."
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
+        k: 2,
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":2",
+        text: "Everyone between " + names[line.a] + " and " + names[line.b] + " is a criminal."
       });
+      add({
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
+        k: 1,
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":1",
+        text: "Exactly 1 criminal sits between " + names[line.a] + " and " + names[line.b] + "."
+      });
+    }
+
+    // Job count, at-least, and parity clues
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      for (k = 0; k <= cnt; k++) {
+        add({
+          family: "job",
+          kind: "job",
+          job: job,
+          k: k,
+          mask: mask,
+          size: cnt,
+          sig: "job:" + job + ":" + k,
+          text: k === cnt
+            ? (cnt === 2 ? "Both " + plural + " are criminals." : "Every " + job + " is a criminal.")
+            : k === 0
+              ? (cnt === 2 ? "Both " + plural + " are innocent." : "Every " + job + " is innocent.")
+              : "Exactly " + k + " " + (k === 1 ? job : plural) + (k === 1 ? " is a criminal." : " are criminals.")
+        });
+      }
+      if (cnt >= 3) {
+        for (k = 1; k < cnt; k++) {
+          add({
+            family: "job",
+            kind: "jobge",
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jobge:" + job + ":" + k,
+            text: k === 1
+              ? "There is a criminal " + job + "."
+              : "At least " + k + " " + plural + " are criminals."
+          });
+        }
+        add({
+          family: "job",
+          kind: "jobev",
+          job: job,
+          mask: mask,
+          size: cnt,
+          sig: "jobev:" + job,
+          text: "There is an even number of criminal " + plural + "."
+        });
+      }
+    }
+
+    // Job-vs-job comparison clues
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      for (j2 = 0; j2 < activeJobs.length; j2++) {
+        if (j === j2) continue;
+        job2 = activeJobs[j2];
+        plural2 = plurals[job2];
+        add({
+          family: "jobcmp",
+          kind: "jgt",
+          job: job,
+          mask: jobMask[job],
+          mask2: jobMask[job2],
+          sig: "jgt:" + job + ":" + job2,
+          text: "There are more criminal " + plural + " than criminal " + plural2 + "."
+        });
+        if (j < j2) {
+          add({
+            family: "jobcmp",
+            kind: "jsame",
+            job: job,
+            mask: jobMask[job],
+            mask2: jobMask[job2],
+            sig: "jsame:" + job + ":" + job2,
+            text: cap(plural) + " and " + plural2 + " have the same number of criminals."
+          });
+        }
+      }
+    }
+
+    // Compound job x row / col / neighbor clues (only when >= 2 members match, avoiding blunt single-person reveals)
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      for (r = 0; r < SIDE; r++) {
+        mask = ROW_MASK[r] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jrow",
+            a: r,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jrow:" + r + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " in row " + (r + 1) + " is a criminal."
+              : k === 0
+                ? "Every " + job + " in row " + (r + 1) + " is innocent."
+                : "Exactly " + k + " " + (k === 1 ? job : plural) + " in row " + (r + 1) + (k === 1 ? " is a criminal." : " are criminals.")
+          });
+        }
+      }
+      for (c = 0; c < SIDE; c++) {
+        mask = COL_MASK[c] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jcol",
+            a: c,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jcol:" + c + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " in column " + COLS[c] + " is a criminal."
+              : k === 0
+                ? "Every " + job + " in column " + COLS[c] + " is innocent."
+                : "Exactly " + k + " " + (k === 1 ? job : plural) + " in column " + COLS[c] + (k === 1 ? " is a criminal." : " are criminals.")
+          });
+        }
+      }
+      for (i = 0; i < N; i++) {
+        mask = NB_MASK[i] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jnb",
+            a: i,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jnb:" + i + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " neighboring " + names[i] + " is a criminal."
+              : k === 0
+                ? "Every " + job + " neighboring " + names[i] + " is innocent."
+                : names[i] + " has exactly " + k + " criminal " + job + " neighbor" + (k === 1 ? "." : "s.")
+          });
+        }
+      }
+    }
+
+    // Conditional clues: "If P, then Q." (negation proves P AND not Q!)
+    var condQs = [];
+    for (r = 0; r < SIDE; r++) {
+      condQs.push({
+        q: { kind: "rge", a: r, k: 1, sig: "rge:" + r + ":1" },
+        scope: ROW_MASK[r],
+        phrase: "row " + (r + 1) + " has a criminal."
+      });
+    }
+    for (c = 0; c < SIDE; c++) {
+      condQs.push({
+        q: { kind: "cge", a: c, k: 1, sig: "cge:" + c + ":1" },
+        scope: COL_MASK[c],
+        phrase: "column " + COLS[c] + " has a criminal."
+      });
+    }
+    condQs.push({
+      q: { kind: "corner", k: 0, sig: "corner:0" },
+      scope: CORNER_MASK,
+      phrase: "every corner is innocent."
+    });
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      condQs.push({
+        q: { kind: "job", job: job, k: 0, mask: mask, size: cnt, sig: "job:" + job + ":0" },
+        scope: mask,
+        phrase: (cnt === 2 ? "both " + plural + " are innocent." : "every " + job + " is innocent.")
+      });
+      condQs.push({
+        q: { kind: "jobge", job: job, k: 1, mask: mask, size: cnt, sig: "jobge:" + job + ":1" },
+        scope: mask,
+        phrase: "there is a criminal " + job + "."
+      });
+    }
+
+    for (a = 0; a < N; a++) {
+      for (var negA = 0; negA <= 1; negA++) {
+        var prem = "If " + names[a] + (negA ? " is innocent, " : " is a criminal, ");
+        for (b = 0; b < N; b++) {
+          if (b === a) continue;
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: { kind: "bit", a: b, k: negA ? 0 : 1, sig: "bit:" + b + ":" + (negA ? 0 : 1) },
+            sig: "cond:" + a + ":" + negA + ":bit:" + b + ":" + (negA ? 0 : 1),
+            text: prem + "so is " + names[b] + "."
+          });
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: { kind: "bit", a: b, k: negA ? 1 : 0, sig: "bit:" + b + ":" + (negA ? 1 : 0) },
+            sig: "cond:" + a + ":" + negA + ":bit:" + b + ":" + (negA ? 1 : 0),
+            text: prem + names[b] + (negA ? " is a criminal." : " is innocent.")
+          });
+        }
+        for (var qi = 0; qi < condQs.length; qi++) {
+          if (condQs[qi].scope & (1 << a)) continue;
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: condQs[qi].q,
+            sig: "cond:" + a + ":" + negA + ":" + condQs[qi].q.sig,
+            text: prem + condQs[qi].phrase
+          });
+        }
+      }
+    }
+
+    // Relayed / overheard clues: "<Name> would say <Q>." (true iff Name's alignment matches Q)
+    var relayQs = [];
+    for (r = 0; r < SIDE; r++) {
+      relayQs.push({
+        q: { kind: "req", a: r, k: 0, sig: "req:" + r + ":0" },
+        phrase: "everyone in row " + (r + 1) + " is innocent."
+      });
+      relayQs.push({
+        q: { kind: "req", a: r, k: 1, sig: "req:" + r + ":1" },
+        phrase: "row " + (r + 1) + " has exactly 1 criminal."
+      });
+      relayQs.push({
+        q: { kind: "req", a: r, k: 2, sig: "req:" + r + ":2" },
+        phrase: "row " + (r + 1) + " has exactly 2 criminals."
+      });
+    }
+    for (c = 0; c < SIDE; c++) {
+      relayQs.push({
+        q: { kind: "ceq", a: c, k: 1, sig: "ceq:" + c + ":1" },
+        phrase: "column " + COLS[c] + " has exactly 1 criminal."
+      });
+      relayQs.push({
+        q: { kind: "ceq", a: c, k: 2, sig: "ceq:" + c + ":2" },
+        phrase: "column " + COLS[c] + " has exactly 2 criminals."
+      });
+    }
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      relayQs.push({
+        q: { kind: "job", job: job, k: 0, mask: mask, size: cnt, sig: "job:" + job + ":0" },
+        phrase: cnt === 2 ? "both " + plural + " are innocent." : "every " + job + " is innocent."
+      });
+      relayQs.push({
+        q: { kind: "job", job: job, k: cnt, mask: mask, size: cnt, sig: "job:" + job + ":" + cnt },
+        phrase: cnt === 2 ? "both " + plural + " are criminals." : "every " + job + " is a criminal."
+      });
+    }
+    relayQs.push({
+      q: { kind: "center", k: 2, mask: CENTER_MASK, size: 4, sig: "center:2" },
+      phrase: "center 4 has exactly 2 criminals."
+    });
+    relayQs.push({
+      q: { kind: "corner", k: 2, sig: "corner:2" },
+      phrase: "corners have exactly 2 criminals."
+    });
+
+    for (a = 0; a < N; a++) {
+      var rPrefix = names[a] + " would say ";
+      for (b = 0; b < N; b++) {
+        if (b === a) continue;
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: { kind: "bit", a: b, k: 1, sig: "bit:" + b + ":1" },
+          sig: "relay:" + a + ":bit:" + b + ":1",
+          text: rPrefix + names[b] + " is a criminal."
+        });
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: { kind: "bit", a: b, k: 0, sig: "bit:" + b + ":0" },
+          sig: "relay:" + a + ":bit:" + b + ":0",
+          text: rPrefix + names[b] + " is innocent."
+        });
+      }
+      for (var rqi = 0; rqi < relayQs.length; rqi++) {
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: relayQs[rqi].q,
+          sig: "relay:" + a + ":" + relayQs[rqi].q.sig,
+          text: rPrefix + relayQs[rqi].phrase
+        });
+      }
     }
 
     return list;
   }
 
-  function catalog() {
-    if (!CATALOG) CATALOG = buildCatalog();
+  function catalog(cast) {
+    if (cast) return buildCatalog(cast);
+    if (!CATALOG) CATALOG = buildCatalog(defaultCast());
     return CATALOG;
   }
 
@@ -537,6 +1009,12 @@
     return { ones: ones, zeros: zeros, known: (ones | zeros) & 0xffff };
   }
 
+  function clueMatches(clue, m, want) {
+    if (holds(clue, m) !== want) return false;
+    if (clue.extra && holds(clue.extra, m) !== want) return false;
+    return true;
+  }
+
   function applyType(possible, person, type, clue) {
     var bit = type === "criminal" ? 1 : 0;
     var flag = 1 << person;
@@ -548,7 +1026,7 @@
       if (bit === 1) {
         if ((m & flag) === 0) continue;
       } else if (m & flag) continue;
-      if (checkClue && holds(clue, m) !== (bit === 0)) continue;
+      if (checkClue && !clueMatches(clue, m, bit === 0)) continue;
       next.push(m);
     }
     return next;
@@ -608,7 +1086,7 @@
     for (i = 0; i < possible.length; i++) {
       m = possible[i];
       innocent = ((m >>> person) & 1) === 0;
-      if (holds(clue, m) === innocent) next.push(m);
+      if (clueMatches(clue, m, innocent)) next.push(m);
     }
     return next;
   }
@@ -701,8 +1179,8 @@
     return replay(puzzle, solution, function (options) { return options[0]; });
   }
 
-  function buildBanks(rng, solution, allowDirect) {
-    var all = catalog();
+  function buildBanks(rng, solution, allowDirect, allClues) {
+    var all = allClues || catalog();
     var banks = [];
     var p, innocent, groups, g, clue, fam, copy, take, bank, i;
     for (p = 0; p < N; p++) {
@@ -711,7 +1189,7 @@
       for (g = 0; g < all.length; g++) {
         clue = all[g];
         if ((clue.family === "identity" || clue.family === "ortho") && !allowDirect) continue;
-        if (clue.family === "identity" && clue.a === p) continue;
+        if ((clue.family === "identity" || clue.family === "cond" || clue.family === "relay") && clue.a === p) continue;
         if (clue.kind === "orth" && ORTHO[clue.a][clue.b] === p) continue;
         if (holds(clue, solution) !== innocent) continue;
         fam = clue.family;
@@ -726,8 +1204,8 @@
         if (!Object.prototype.hasOwnProperty.call(groups, fam)) continue;
         copy = groups[fam].slice();
         shuffle(copy, rng);
-        take = fam === "pair" ? 6
-          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" ? 4
+        take = fam === "pair" ? 5
+          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" || fam === "spatial" || fam === "jobcmp" || fam === "jobgeo" || fam === "cond" || fam === "relay" ? 4
           : fam === "job" || fam === "corner" || fam === "total" ? 3
           : fam === "pair_direct" ? 1
           : 2;
@@ -896,7 +1374,7 @@
           else if (allowSetup) score -= 50;
         }
         if (((solution >>> person) & 1) === 1) score += 18;
-        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner") score += 16;
+        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner" || clue.family === "spatial" || clue.family === "jobcmp" || clue.family === "jobgeo" || clue.family === "cond" || clue.family === "relay") score += 16;
         if (!best || score > best.score) {
           best = { person: person, clue: clue, possible: next, gain: gain, selfForced: selfForced, score: score };
         }
@@ -912,10 +1390,11 @@
 
   function isBluntClue(clue, innocent) {
     if (clue.family === "identity" || clue.family === "ortho") return true;
+    if (clue.kind === "cond") return !innocent && clue.q && clue.q.kind === "bit";
     if (!innocent) return false;
     if (clue.kind === "bothc" || clue.kind === "bothi" || clue.kind === "nn" || clue.kind === "na") return true;
-    if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner") && (clue.k === 0 || clue.k === 4)) return true;
-    if (clue.kind === "job" && (clue.k === 0 || clue.k === 2)) return true;
+    if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner" || clue.kind === "center" || clue.kind === "diag") && (clue.k === 0 || clue.k === 4)) return true;
+    if ((clue.kind === "job" || clue.kind === "betw" || clue.kind === "jrow" || clue.kind === "jcol" || clue.kind === "jnb") && (clue.k === 0 || clue.k === clue.size)) return true;
     return false;
   }
 
@@ -979,7 +1458,7 @@
             }
           }
           if (blunt) score -= multiPref ? 45 : 20;
-          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect") score += 16;
+          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect" || cand.family === "spatial" || cand.family === "jobcmp" || cand.family === "jobgeo" || cand.family === "cond" || cand.family === "relay") score += 16;
           else if (cand.kind === "one" || cand.kind === "same" || cand.family === "job") score += 10;
           if (!best || score > best.score) best = { clue: cand, next: next, nk: nk, score: score };
         }
@@ -1014,7 +1493,47 @@
     pops.push({ after: solvedCount, person: pop.person });
   }
 
-  function tryOnce(rng, plan) {
+  function tryAttachDouble(rng, person, primary, banks, possible, used, maxKnown) {
+    if (!primary || primary.aside || primary.extra) return null;
+    if (primary.text.length > 38) return null;
+    if (primary.family === "cond" || primary.family === "relay") return null;
+    var beforeMask = knownSplit(possible).known;
+    if (beforeMask & (1 << person)) return null;
+    var bank = banks[person].slice();
+    shuffle(bank, rng);
+    for (var ci = 0; ci < bank.length && ci < 12; ci++) {
+      var cand = bank[ci];
+      if (used[cand.sig] || used[cand.text]) continue;
+      if (cand.family === primary.family) continue;
+      if (cand.family === "identity" || cand.family === "ortho" || cand.family === "cond" || cand.family === "relay") continue;
+      if (cand.text.length > 38 || primary.text.length + cand.text.length > 68) continue;
+      var combo = {
+        aside: false,
+        family: primary.family,
+        kind: primary.kind,
+        a: primary.a,
+        b: primary.b,
+        k: primary.k,
+        job: primary.job,
+        mask: primary.mask,
+        mask2: primary.mask2,
+        size: primary.size,
+        sig: primary.sig,
+        text: primary.text,
+        extra: cand
+      };
+      var next = applyBiconditional(possible, person, cand);
+      if (!next.length) continue;
+      if (next.length >= possible.length * 0.78) continue;
+      var nextMask = knownSplit(next).known;
+      if (nextMask & (1 << person)) continue;
+      if (countBits(nextMask) > maxKnown) continue;
+      return { clue: combo, extra: cand, possible: next };
+    }
+    return null;
+  }
+
+  function tryOnce(rng, plan, allClues) {
     var solution = 0;
     var idx = [];
     var i;
@@ -1024,7 +1543,7 @@
     if (countBits(solution) !== plan.liars) return null;
     if (countBits(solution) === 0 || countBits(solution) === N) return null;
 
-    var banks = buildBanks(rng, solution, plan.identity);
+    var banks = buildBanks(rng, solution, plan.identity, allClues);
     for (i = 0; i < N; i++) if (!banks[i].length) return null;
 
     var opening = findFaceUp(rng, banks, solution, plan.maxOpen || 4, !!plan.multi);
@@ -1039,6 +1558,18 @@
     }
 
     var possible = opening.possible;
+    // Each unverified opener independently gets a small chance of a 2nd coupled statement
+    for (i = 0; i < faceUp.length; i++) {
+      if (rng() >= 0.16) continue;
+      var dbl = tryAttachDouble(rng, faceUp[i], clues[faceUp[i]], banks, possible, used, (plan.maxOpen || 4) + 1);
+      if (dbl) {
+        clues[faceUp[i]] = dbl.clue;
+        used[dbl.extra.sig] = 1;
+        used[dbl.extra.text] = 1;
+        possible = dbl.possible;
+      }
+    }
+
     var solved = {};
     var solvedCount = 0;
     var visible = {};
@@ -1065,6 +1596,15 @@
           commitPop(twist, clues, used, visible, pops, solvedCount);
           lastPopAt = solvedCount;
           possible = twist.possible;
+          if (rng() < 0.16) {
+            var popDbl = tryAttachDouble(rng, twist.person, clues[twist.person], banks, possible, used, knownNow + 3);
+            if (popDbl) {
+              clues[twist.person] = popDbl.clue;
+              used[popDbl.extra.sig] = 1;
+              used[popDbl.extra.text] = 1;
+              possible = popDbl.possible;
+            }
+          }
           waves++;
           continue;
         }
@@ -1169,7 +1709,7 @@
     };
   }
 
-  function fallback(seed, liars) {
+  function fallback(seed, liars, allClues) {
     var relax, rng, built;
     for (relax = 0; relax < 10; relax++) {
       rng = mulberry32((seed ^ 0x51f15e ^ (relax * 97)) >>> 0);
@@ -1180,7 +1720,7 @@
         identity: true,
         pops: relax % 2 === 0 ? 1 : 0,
         asides: 3
-      });
+      }, allClues);
       if (built) {
         built.fallback = true;
         return built;
@@ -1189,54 +1729,110 @@
     return null;
   }
 
-  // Sunday has the most liars and mid-game twists. Monday is the gentlest.
-  var LIARS = [6, 2, 3, 3, 4, 5, 5];
-  var MAX_NEW = [2, 4, 4, 3, 3, 2, 2];
-  var MIN_WAVES = [5, 3, 3, 4, 4, 5, 5];
-  var POP_TARGETS = [3, 0, 1, 1, 2, 2, 2];
+  // Target log-effort bands by weekday (0=Sun .. 6=Sat), right-skewed toward easier days.
+  // Liars, mid-game pops, and all clue types (including direct clues) vary freely on every day;
+  // generation rolls candidates until a playable grid lands inside today's band.
+  var DAY_BANDS = [
+    { min: 5.00, max: 6.20 }, // Sun: Diabolical
+    { min: 2.35, max: 3.55 }, // Mon: Gentle
+    { min: 3.15, max: 3.95 }, // Tue: Gentle / Moderate
+    { min: 3.60, max: 4.30 }, // Wed: Moderate
+    { min: 3.90, max: 4.55 }, // Thu: Moderate / Tough
+    { min: 4.35, max: 5.00 }, // Fri: Tough
+    { min: 4.60, max: 5.30 }  // Sat: Tough / Diabolical
+  ];
 
-  function planForSeed(seed) {
+  function tierForLogD(logD) {
+    if (logD >= 5.00) return "Diabolical";
+    if (logD >= 4.35) return "Tough";
+    if (logD >= 3.65) return "Moderate";
+    return "Gentle";
+  }
+
+  function planForSeed(seed, opts) {
     var wd = weekdayFromSeed(seed);
+    var band = (opts && opts.band) ? opts.band : DAY_BANDS[wd];
     return {
       weekday: wd,
-      liars: LIARS[wd],
-      maxNew: MAX_NEW[wd],
-      maxOpen: wd === 1 ? 5 : 4,
-      minWaves: MIN_WAVES[wd],
-      identity: wd !== 0 && wd !== 6 && wd !== 5,
-      multi: wd !== 1,
-      pops: POP_TARGETS[wd],
-      asides: 4
+      band: { min: band.min, max: band.max }
     };
   }
 
-  function packagePuzzle(built, seed, meta, opts) {
+  function sampleCandidateConfig(rng, band) {
+    var mid = (band.min + band.max) * 0.5;
+    // Free liar count (2..7) and pop count (0..3) on every day — no rigid weekday caps
+    var liars = 2 + Math.floor(rng() * 6);
+    var pops = Math.floor(rng() * 4);
+    // All clue types (including direct identity/ortho clues) allowed on every day
+    var multiProb = mid < 3.85 ? 0.30 : mid > 4.95 ? 0.85 : 0.65;
+    var multi = rng() < multiProb;
+    var maxNew = mid < 3.85
+      ? (3 + Math.floor(rng() * 3))
+      : mid > 4.95
+        ? (2 + (rng() < 0.45 ? 1 : 0))
+        : (2 + Math.floor(rng() * 3));
+    var minWaves = mid < 3.85 ? 2 : 3;
+    var maxOpen = mid < 3.85 ? 5 : 4;
+    return {
+      liars: liars,
+      maxNew: maxNew,
+      maxOpen: maxOpen,
+      minWaves: minWaves,
+      identity: true,
+      multi: multi,
+      pops: pops,
+      asides: 2 + Math.floor(rng() * 3)
+    };
+  }
+
+  function bandDistance(logD, band) {
+    if (logD < band.min) return band.min - logD;
+    if (logD > band.max) return logD - band.max;
+    return 0;
+  }
+
+  function cloneClue(c) {
+    if (!c) return c;
+    var out = {
+      aside: !!c.aside,
+      family: c.family,
+      kind: c.kind,
+      a: c.a,
+      b: c.b,
+      k: c.k,
+      job: c.job,
+      mask: c.mask,
+      mask2: c.mask2,
+      size: c.size,
+      sig: c.sig,
+      text: c.text
+    };
+    if (c.negA != null) out.negA = c.negA;
+    if (c.q) out.q = cloneClue(c.q);
+    if (c.extra) out.extra = cloneClue(c.extra);
+    return out;
+  }
+
+  function packagePuzzle(built, seed, cast, meta, opts, preDiff) {
     var puzzle = {
       version: VERSION,
       seed: seed,
       ymd: ymdFromSeed(seed),
       label: labelFromSeed(seed),
       weekday: weekdayFromSeed(seed),
+      names: cast.names.slice(),
+      jobs: cast.jobs.slice(),
+      people: cast.people.map(function (p) {
+        return { name: p.name, job: p.job, row: p.row, col: p.col };
+      }),
       faceUp: built.puzzle.faceUp.slice(),
       pops: built.puzzle.pops.map(function (pop) {
         return { after: pop.after, person: pop.person };
       }),
-      clues: built.puzzle.clues.map(function (c) {
-        return {
-          aside: !!c.aside,
-          family: c.family,
-          kind: c.kind,
-          a: c.a,
-          b: c.b,
-          k: c.k,
-          job: c.job,
-          sig: c.sig,
-          text: c.text
-        };
-      })
+      clues: built.puzzle.clues.map(cloneClue)
     };
-    var diff = analyzeDifficulty(puzzle, built.solution);
-    puzzle.difficulty = { score: diff.score, tier: diff.tier };
+    var diff = preDiff || analyzeDifficulty(puzzle, built.solution);
+    puzzle.difficulty = { score: diff.score, logD: diff.logD, tier: diff.tier };
     if (opts && opts.debug) {
       puzzle.solution = built.solution;
       puzzle.waves = built.waves;
@@ -1259,46 +1855,66 @@
 
   function generate(seed, opts) {
     seed = seed >>> 0;
-    var plan = planForSeed(seed);
+    var plan = planForSeed(seed, opts);
+    var band = plan.band;
+    var cast = buildCast(seed);
+    var allClues = buildCatalog(cast);
     var t0 = Date.now();
+    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     var attempts = 0;
-    var relax;
-    for (relax = 0; relax <= 3; relax++) {
-      var rng = mulberry32((seed + relax * 9973) >>> 0);
-      var tuned = {
-        liars: plan.liars,
-        maxNew: plan.maxNew + relax,
-        maxOpen: (plan.maxOpen || 4) + relax,
-        minWaves: Math.max(2, plan.minWaves - relax),
-        identity: plan.identity || relax >= 2,
-        multi: plan.multi && relax < 2,
-        pops: Math.max(relax >= 2 ? 1 : 0, plan.pops - (relax >= 2 ? 1 : 0)),
-        asides: Math.max(2, plan.asides - relax)
-      };
-      var a;
-      for (a = 0; a < 18; a++) {
-        attempts++;
-        var built = tryOnce(rng, tuned);
-        if (!built) continue;
-        if (!canPlay(built.puzzle, built.solution)) continue;
-        return packagePuzzle(built, seed, {
+    var scored = 0;
+    var best = null;
+    var maxCandidates = (opts && opts.maxCandidates) || 8;
+    var maxAttempts = maxCandidates * 4;
+
+    while (attempts < maxAttempts && scored < maxCandidates) {
+      attempts++;
+      var cfg = sampleCandidateConfig(rng, band);
+      var built = tryOnce(rng, cfg, allClues);
+      if (!built) continue;
+      if (!canPlay(built.puzzle, built.solution)) continue;
+      scored++;
+      var diff = analyzeDifficulty(built.puzzle, built.solution);
+      var dist = bandDistance(diff.logD, band);
+      if (dist === 0) {
+        return packagePuzzle(built, seed, cast, {
           attempts: attempts,
-          relax: relax,
+          candidates: scored,
+          inBand: true,
+          band: band,
           ms: Date.now() - t0,
           fallback: false
-        }, opts);
+        }, opts, diff);
+      }
+      if (!best || dist < best.dist) {
+        best = { built: built, diff: diff, dist: dist };
       }
     }
-    var fb = fallback(seed, plan.liars);
-    if (!fb || !canPlay(packagePuzzle(fb, seed, {}, { debug: true }), fb.solution)) {
+
+    if (best) {
+      return packagePuzzle(best.built, seed, cast, {
+        attempts: attempts,
+        candidates: scored,
+        inBand: false,
+        band: band,
+        ms: Date.now() - t0,
+        fallback: false
+      }, opts, best.diff);
+    }
+
+    var fb = fallback(seed, 3 + (seed % 3), allClues);
+    if (!fb || !canPlay(fb.puzzle, fb.solution)) {
       throw new Error("Clues by Kellen failed to build a puzzle");
     }
-    return packagePuzzle(fb, seed, {
+    var fbDiff = analyzeDifficulty(fb.puzzle, fb.solution);
+    return packagePuzzle(fb, seed, cast, {
       attempts: attempts,
-      relax: "fallback",
+      candidates: scored,
+      inBand: bandDistance(fbDiff.logD, band) === 0,
+      band: band,
       ms: Date.now() - t0,
       fallback: true
-    }, opts);
+    }, opts, fbDiff);
   }
 
   function ymdFromSeed(seed) {
@@ -1368,72 +1984,143 @@
 
   function clueTargets(clue) {
     if (!clue || clue.aside) return 0;
+    var base = 0;
     switch (clue.kind) {
       case "req":
       case "rge":
       case "rev":
       case "rconn":
-        return ROW_MASK[clue.a] || 0;
+        base = ROW_MASK[clue.a] || 0;
+        break;
       case "ceq":
       case "cge":
       case "cev":
       case "cconn":
-        return COL_MASK[clue.a] || 0;
+        base = COL_MASK[clue.a] || 0;
+        break;
       case "rgt":
       case "rsame":
-        return (ROW_MASK[clue.a] || 0) | (ROW_MASK[clue.b] || 0);
+        base = (ROW_MASK[clue.a] || 0) | (ROW_MASK[clue.b] || 0);
+        break;
       case "cgt":
       case "csame":
-        return (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
+        base = (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
+        break;
       case "bit":
       case "neq":
       case "nev":
       case "nn":
       case "na":
       case "orth":
-        return 1 << clue.a;
+      case "jnb":
+        base = 1 << clue.a;
+        break;
       case "bothc":
       case "bothi":
       case "one":
       case "same":
-        return (1 << clue.a) | (1 << clue.b);
+        base = (1 << clue.a) | (1 << clue.b);
+        break;
       case "job":
-        return JOB_MASK[clue.job] || 0;
+      case "jobge":
+      case "jobev":
+      case "jrow":
+      case "jcol":
+      case "center":
+      case "centev":
+      case "diag":
+      case "diagev":
+      case "betw":
+        base = clue.mask != null ? clue.mask : (JOB_MASK[clue.job] || 0);
+        break;
+      case "jgt":
+      case "jsame":
+        base = (clue.mask || 0) | (clue.mask2 || 0);
+        break;
       case "corner":
-        return CORNER_MASK;
+        base = CORNER_MASK;
+        break;
+      case "cond":
+      case "relay":
+        base = (1 << clue.a) | clueTargets(clue.q);
+        break;
       default:
-        return 0;
+        base = 0;
     }
+    if (clue.extra) base |= clueTargets(clue.extra);
+    return base;
+  }
+
+  // Full bitmask of people whose roles a clue constrains (unlike clueTargets, which only highlights a named person for neighbor/ortho clues).
+  function clueScopeMask(clue) {
+    if (!clue || clue.aside) return 0;
+    var base = 0;
+    switch (clue.kind) {
+      case "neq":
+      case "nev":
+      case "nn":
+      case "na":
+        base = NB_MASK[clue.a] || 0;
+        break;
+      case "jnb":
+        base = clue.mask || 0;
+        break;
+      case "orth":
+        base = ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+        break;
+      case "tot":
+        base = 0xffff;
+        break;
+      case "cond":
+      case "relay":
+        base = (1 << clue.a) | clueScopeMask(clue.q);
+        break;
+      default:
+        base = clueTargets(clue);
+    }
+    if (clue.extra) base |= clueScopeMask(clue.extra);
+    return base;
+  }
+
+  function singleClueWeight(clue, openMask) {
+    if (!clue || clue.aside) return 1;
+    var unk = countBits(clueScopeMask({ kind: clue.kind, a: clue.a, b: clue.b, job: clue.job, mask: clue.mask, mask2: clue.mask2, q: clue.q }) & openMask);
+    // Larger active-unknown scope (e.g. an open column, job, or 8-neighbor ring) takes more mental tracking
+    var scope = 1 + 0.14 * Math.log(1 + unk);
+    var kindMul = 1.0;
+    if (clue.kind === "relay") kindMul = 1.3;
+    else if (clue.kind === "cond") kindMul = 1.25;
+    else if (clue.kind === "rconn" || clue.kind === "cconn") kindMul = 1.25;
+    else if (clue.kind === "rgt" || clue.kind === "rsame" || clue.kind === "cgt" || clue.kind === "csame" || clue.kind === "jgt" || clue.kind === "jsame") kindMul = 1.2;
+    else if (clue.kind === "rev" || clue.kind === "cev" || clue.kind === "nev" || clue.kind === "centev" || clue.kind === "diagev" || clue.kind === "jobev") kindMul = 1.15;
+    else if (clue.kind === "tot") kindMul = 1.2;
+    return scope * kindMul;
+  }
+
+  function clueWeight(clue, openMask) {
+    if (!clue || clue.aside) return 1;
+    var w = singleClueWeight(clue, openMask);
+    if (clue.extra) w += 0.45 * singleClueWeight(clue.extra, openMask);
+    return w;
   }
 
   function analyzeDifficulty(puzzle, solution) {
-    var all = allMasks();
-    var openPos = openingPossible(puzzle);
-    var openKnown = knownSplit(openPos).known;
-    var singleOpenKnown = 0;
-    var i, fp, solo;
-    var face = puzzle.faceUp || [];
-    for (i = 0; i < face.length; i++) {
-      fp = face[i];
-      solo = applyBiconditional(all, fp, puzzle.clues[fp]);
-      singleOpenKnown |= knownSplit(solo).known;
-    }
-    var pureMultiOpen = singleOpenKnown === 0 && openKnown !== 0;
-
-    // Replay wave-by-wave to measure solve depth, multi-clue ratio, unverified tracing, and narrow steps
-    var possible = openPos;
+    var possible = openingPossible(puzzle);
     var marks = new Array(N);
     var visible = {};
     var seenPop = {};
+    var face = puzzle.faceUp || [];
+    var i, j, m, t;
     for (i = 0; i < face.length; i++) visible[face[i]] = 1;
+
     var solved = 0;
-    var waves = 0;
-    var narrowWaves = 0;
-    var totalForced = 0;
-    var multiClueForced = 0;
-    var unverifiedSteps = 0;
-    var twistPops = 0;
     var guard = 0;
+    var sumExcess = 0;
+    var maxE = 0;
+    var peak = { k: 1, u: 0, lies: 0, avail: 0, eff: 1 };
+    var sumK = 0;
+    var multiSteps = 0;
+    var unverifiedSteps = 0;
 
     while (solved < N && ++guard <= 48) {
       var due = duePops(puzzle, marks, solved, seenPop);
@@ -1444,75 +2131,94 @@
         if (!pClue || pClue.aside) continue;
         visible[pop.person] = 1;
         possible = applyBiconditional(possible, pop.person, pClue);
-        if (!forcedType(possible, pop.person)) twistPops++;
       }
-      var forced = [];
-      for (i = 0; i < N; i++) {
-        if (!marks[i]) {
-          var t = forcedType(possible, i);
-          if (t) forced.push({ i: i, t: t });
-        }
-      }
-      if (!forced.length) break;
-      waves++;
-      if (forced.length <= 2) narrowWaves++;
-      var hasUnverified = false;
-      for (i = 0; i < N; i++) if (visible[i] && !marks[i]) hasUnverified = true;
-      if (hasUnverified) unverifiedSteps++;
 
-      // Mark entire wave and count how many newly forced cells required combining clues
-      var knownBefore = knownSplit(possible).known;
-      var marksOnly = solved >= 4 ? masksForKnown(knownBefore, solution) : null;
-      var soloFromWave = 0;
-      for (i = 0; i < forced.length; i++) {
-        var f = forced[i];
-        var already = !!visible[f.i];
-        var c = puzzle.clues[f.i];
-        marks[f.i] = f.t;
-        if (c && !c.aside) visible[f.i] = 1;
-        if (marksOnly && c && !c.aside) {
-          var sNext = applyMark(marksOnly, f.i, f.t, c, false);
-          soloFromWave |= knownSplit(sNext).known & ~knownBefore;
-        }
-        possible = applyMark(possible, f.i, f.t, c, already);
-        solved++;
-      }
-      var newlyKnown = knownSplit(possible).known & ~knownBefore;
-      if (newlyKnown && marksOnly) {
-        for (i = 0; i < N; i++) {
-          if (newlyKnown & (1 << i)) {
-            totalForced++;
-            if (!(soloFromWave & (1 << i))) multiClueForced++;
-          }
+      var openMask = 0;
+      var knownMask = 0;
+      var solMask = 0;
+      for (m = 0; m < N; m++) {
+        if (!marks[m]) {
+          openMask |= (1 << m);
+        } else {
+          knownMask |= (1 << m);
+          if (marks[m] === "criminal") solMask |= (1 << m);
         }
       }
+      // Count only still-live clues (skip asides, fully-settled scopes, and logically exhausted statements)
+      var openCount = countBits(openMask);
+      var marksOnly = openCount <= 10 ? masksForKnown(knownMask, solMask) : null;
+      var avail = 0;
+      for (m = 0; m < N; m++) {
+        if (!marks[m] && !visible[m]) continue;
+        var oc = puzzle.clues[m];
+        if (!oc || oc.aside) continue;
+        if (marks[m]) {
+          if ((clueScopeMask(oc) & openMask) === 0) continue;
+          if (marksOnly && applyType(marksOnly, m, marks[m], oc).length === marksOnly.length) continue;
+        }
+        avail++;
+      }
+
+      var best = null;
+      for (i = 0; i < N; i++) {
+        if (marks[i]) continue;
+        t = forcedType(possible, i);
+        if (!t) continue;
+        var sub = hintClues(puzzle, marks, visible, i);
+        var k = Math.max(1, sub.length);
+        var u = 0;
+        var lies = 0;
+        var wSum = 0;
+        for (j = 0; j < sub.length; j++) {
+          var sp = sub[j];
+          if (!marks[sp]) u++;
+          else if (marks[sp] === "criminal") lies++;
+          wSum += clueWeight(puzzle.clues[sp], openMask);
+        }
+        var avgW = sub.length ? wSum / sub.length : 1;
+        var search = 1 + 0.12 * Math.max(0, avail - k) * (k === 1 ? 0.35 : 1.0);
+        var eff = Math.pow(k, 1.45) * Math.pow(1.8, u) * Math.pow(1.08, lies) * avgW * search;
+        if (!best || eff < best.eff) {
+          best = { i: i, t: t, k: k, u: u, lies: lies, avail: avail, eff: eff };
+        }
+      }
+      if (!best) break;
+
+      sumExcess += Math.max(0, best.eff - 1);
+      sumK += best.k;
+      if (best.k >= 2) multiSteps++;
+      if (best.u > 0) unverifiedSteps++;
+      if (best.eff > maxE) {
+        maxE = best.eff;
+        peak = best;
+      }
+
+      var already = !!visible[best.i];
+      var cl = puzzle.clues[best.i];
+      marks[best.i] = best.t;
+      if (cl && !cl.aside) visible[best.i] = 1;
+      possible = applyMark(possible, best.i, best.t, cl, already);
+      solved++;
     }
 
-    var liars = countBits(solution);
-    var multiCluePct = totalForced ? Math.round((100 * multiClueForced) / totalForced) : 0;
-    var narrowPct = waves ? Math.round((100 * narrowWaves) / waves) : 0;
-    var score = Math.round(
-      Math.max(0, Math.min(100,
-        (liars - 2) * 5 +
-        Math.max(0, waves - 5) * 2.5 +
-        multiCluePct * 0.25 +
-        twistPops * 7 +
-        Math.max(0, unverifiedSteps - 3) * 1.5 +
-        (pureMultiOpen ? 7 : 0)
-      ))
-    );
-    var tier = score >= 74 ? "Diabolical" : score >= 56 ? "Tough" : score >= 38 ? "Moderate" : "Gentle";
+    var logD = Math.log(1 + sumExcess + 2 * maxE);
+    // Map logD (~2.4..6.2) onto a clean 0..100 display score alongside the raw logD
+    var score = Math.round(Math.max(0, Math.min(100, ((logD - 2.3) / 3.9) * 100)));
+    var tier = tierForLogD(logD);
+    var liars = typeof solution === "number" ? countBits(solution) : 0;
     return {
       score: score,
+      logD: Math.round(logD * 100) / 100,
       tier: tier,
       liars: liars,
-      waves: waves,
-      multiCluePct: multiCluePct,
-      pureMultiOpen: pureMultiOpen,
       pops: (puzzle.pops || []).length,
-      twistPops: twistPops,
-      unverifiedSteps: unverifiedSteps,
-      narrowPct: narrowPct
+      maxE: Math.round(maxE * 10) / 10,
+      peakK: peak.k,
+      peakU: peak.u,
+      peakLies: peak.lies,
+      avgK: solved ? Math.round((sumK / solved) * 100) / 100 : 0,
+      multiSteps: multiSteps,
+      unverifiedSteps: unverifiedSteps
     };
   }
 

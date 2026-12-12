@@ -450,6 +450,11 @@
         line-height: 1.16;
         padding: 0.16rem 0.18rem 0.18rem;
       }
+      .statement.double {
+        font-size: clamp(7.4px, 8.8cqi, 9px);
+        line-height: 1.09;
+        padding: 0.1rem 0.14rem 0.12rem;
+      }
     }
 
     @container (max-width: 88px) {
@@ -457,6 +462,11 @@
         font-size: 8.6px;
         line-height: 1.14;
         padding: 0.14rem 0.16rem 0.16rem;
+      }
+      .statement.double {
+        font-size: 7.3px;
+        line-height: 1.08;
+        padding: 0.08rem 0.12rem 0.1rem;
       }
       .statement .pol {
         font-size: 7.2px;
@@ -477,6 +487,19 @@
     .statement.aside {
       color: var(--muted);
       font-style: italic;
+    }
+
+    .statement.double {
+      margin-top: 0.14rem;
+      padding: 0.14rem 0.22rem 0.16rem;
+      font-size: clamp(0.56rem, 6.3cqi, 0.64rem);
+      line-height: 1.13;
+    }
+    .stmt-line { display: block; }
+    .stmt-extra {
+      margin-top: 0.11rem;
+      padding-top: 0.1rem;
+      border-top: 1px dotted var(--line);
     }
 
     .statement.dim { opacity: 0.34; }
@@ -803,19 +826,21 @@
   <dialog id="help" aria-labelledby="help-title">
     <h2 id="help-title">How to play</h2>
     <p>Sixteen people sit in four rows and four columns. Each is either innocent or criminal. An innocent statement is true. A criminal statement is false.</p>
-    <p>Names and jobs on the cards are facts. Each job appears on two cards. Only the quoted sentences can be lies.</p>
+    <p>Names and jobs on the cards are facts—each day shuffles the names across the grid and deals a fresh mix of jobs. Only the quoted sentences can be lies.</p>
     <p>Nobody starts cleared. Two or three people begin with their statements already open before you know their role—trace both sides (true if innocent, false if criminal) to see who is forced.</p>
     <p>Clearing someone reveals what they have to say, and another unmarked person may speak up mid-game. Some cards only offer an aside, which adds no rule. Click any statement box once to dim it, and click it again to bring it back.</p>
     <p>Mark a person only when every arrangement still allowed by the open sentences agrees. The board refuses a hunch. A refusal counts as a mistake, and it is not a verdict: the side you picked may still be right later. Trying both sides only adds mistakes.</p>
     <h3>On the grid</h3>
     <ul>
       <li>Neighbors include diagonals. Someone can have as many as eight.</li>
-      <li>Corners are A1, D1, A4, and D4.</li>
+      <li>Corners are A1, D1, A4, and D4. The center 4 are B2, C2, B3, and C3. Diagonals are A1–D4 and D1–A4.</li>
+      <li>“Between X and Y” means the two people sitting strictly in a straight line (row, column, or diagonal) between X and Y, not including X or Y.</li>
       <li>“Directly above” is the one person toward row 1. “Directly to the left” is toward column A. Rows run top to bottom. Columns are A to D, left to right.</li>
-      <li>Names run in alphabetical order.</li>
-      <li>“Exactly” is exact. “Everyone” means all four. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
+      <li>“Exactly” is exact. “Everyone” means all people in that group. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
       <li>“All criminals in row/column X are connected” means no innocent sits between two criminals in that line (0 or 1 criminal counts as connected).</li>
-      <li>Double-click a job on a card to highlight both people with that job. Hover a statement to highlight who it refers to.</li>
+      <li>“Bennie would say X” is true if Bennie’s role matches X (innocent and X is true, or criminal and X is false)—even before Bennie’s or the speaker’s role is known.</li>
+      <li>Occasionally an unmarked person makes two statements together: both are true if they are innocent, or both are lies if they are a criminal.</li>
+      <li>Double-click a job on a card—or click a job word in a clue—to highlight everyone with that job. Hover a statement to highlight who it refers to.</li>
       <li>Hold (or click) either corner dot on the right side of an unmarked card—or right-click the card—to pick from five color tags while tracing branches. Or hover a card and press 1–9 for the top tag (Shift+1–9 for bottom, 0 to clear).</li>
     </ul>
     <h3>Reading a lie</h3>
@@ -826,11 +851,13 @@
       <li>“Avery and Bennie have the same role” means one is innocent and one is a criminal.</li>
       <li>“All criminals in row 2 are connected” means at least two criminals in row 2 are separated by an innocent.</li>
       <li>“Everyone in row 3 is innocent” means someone in that row is a criminal.</li>
-      <li>“Both bakers are criminals” means at least one baker is innocent.</li>
+      <li>“Every baker is a criminal” means at least one baker is innocent.</li>
+      <li>“If Bill is a criminal, Drew is innocent” as a lie means Bill <em>is</em> a criminal <strong>and</strong> Drew is a criminal (the condition holds, and the outcome fails).</li>
+      <li>“Bennie would say Drew is a criminal” as a lie means Bennie would say the opposite (so Bennie is innocent and Drew is innocent, or Bennie is criminal and Drew is criminal).</li>
       <li>“Row 1 has more criminals than row 2” means row 1 has fewer, or the same number.</li>
     </ul>
     <p>You never need to guess. If a mark is refused, an open sentence still has something left in it. Nudge first highlights the statements that combine to force a move; a second nudge points at the person; a third names which way.</p>
-    <p>A new grid arrives at midnight, New York time. Monday is the gentlest. By Sunday, more people are lying.</p>
+    <p>A new grid arrives at midnight, New York time. Monday is the gentlest; the deductions grow trickier through Sunday.</p>
     <p class="keys">Keys: arrows move, I innocent, C criminal, 1–9 top tag (Shift+1–9 bottom, 0 clear), N nudge, Esc clear highlight.</p>
     <button type="button" class="close" id="help-close">Close</button>
   </dialog>
