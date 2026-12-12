@@ -24,6 +24,10 @@
       --pin-y: #faff16;
       --pin-b: #73d8fa;
       --pin-p: #7c0099;
+      --pin-o: #ff9f1c;
+      --pin-k: #ff4db8;
+      --pin-t: #00bfa5;
+      --pin-w: #8b857c;
       --inn: color-mix(in srgb, var(--pin-g) 15%, var(--card));
       --inn-ink: #15803d;
       --inn-line: color-mix(in srgb, var(--pin-g) 62%, var(--line));
@@ -268,6 +272,10 @@
     .pin[data-color="b"] .pin-dot { background: var(--pin-b); border-color: color-mix(in srgb, var(--pin-b) 75%, var(--fg)); opacity: 1; }
     .pin[data-color="y"] .pin-dot { background: var(--pin-y); border-color: color-mix(in srgb, var(--pin-y) 65%, var(--fg)); opacity: 1; }
     .pin[data-color="p"] .pin-dot { background: var(--pin-p); border-color: color-mix(in srgb, var(--pin-p) 80%, var(--fg)); opacity: 1; }
+    .pin[data-color="o"] .pin-dot { background: var(--pin-o); border-color: color-mix(in srgb, var(--pin-o) 75%, var(--fg)); opacity: 1; }
+    .pin[data-color="k"] .pin-dot { background: var(--pin-k); border-color: color-mix(in srgb, var(--pin-k) 75%, var(--fg)); opacity: 1; }
+    .pin[data-color="t"] .pin-dot { background: var(--pin-t); border-color: color-mix(in srgb, var(--pin-t) 75%, var(--fg)); opacity: 1; }
+    .pin[data-color="w"] .pin-dot { background: var(--pin-w); border-color: color-mix(in srgb, var(--pin-w) 75%, var(--fg)); opacity: 1; }
 
     .pin-menu {
       position: absolute;
@@ -685,7 +693,7 @@
       <li>“Exactly” is exact. “Everyone” means all four. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
       <li>“All criminals in row/column X are connected” means no innocent sits between two criminals in that line (0 or 1 criminal counts as connected).</li>
       <li>Double-click a job on a card to highlight both people with that job. Hover a statement to highlight who it refers to.</li>
-      <li>Hold (or click) either corner dot on the right side of an unmarked card—or right-click the card—to pick from five color tags while tracing branches.</li>
+      <li>Hold (or click) either corner dot on the right side of an unmarked card—or right-click the card—to pick from five color tags while tracing branches. Or hover a card and press 1–9 for the top tag (Shift+1–9 for bottom, 0 to clear).</li>
     </ul>
     <h3>Reading a lie</h3>
     <p>The sentence is simply false.</p>
@@ -700,7 +708,7 @@
     </ul>
     <p>You never need to guess. If a mark is refused, an open sentence still has something left in it. Nudge first highlights the statements that combine to force a move; a second nudge points at the person; a third names which way.</p>
     <p>A new grid arrives at midnight, New York time. Monday is the gentlest. By Sunday, more people are lying.</p>
-    <p class="keys">Keys: arrows move, I innocent, C criminal, T tag color, N nudge, Esc clear highlight.</p>
+    <p class="keys">Keys: arrows move, I innocent, C criminal, 1–9 top tag (Shift+1–9 bottom, 0 clear), N nudge, Esc clear highlight.</p>
     <button type="button" class="close" id="help-close">Close</button>
   </dialog>
 

@@ -21,14 +21,27 @@
   var lastMissKey = "";
   var lastJobClick = { job: "", at: 0 };
   var lastNav = 0;
+  var hoveredCard = null;
   var flashTimers = {};
   var pinMenu = null;
   var pinDrag = null;
   var suppressPinClickUntil = 0;
   var state = null;
+  var PIN_KEYS = ["g", "r", "y", "b", "p", "o", "k", "t", "w"];
   var PIN_ORDER = ["", "g", "r", "y", "b", "p"];
   var PIN_CHOICES = ["g", "r", "y", "b", "p", ""];
-  var PIN_LABELS = { "": "clear tag", g: "green tag", r: "red tag", y: "yellow tag", b: "blue tag", p: "purple tag" };
+  var PIN_LABELS = {
+    "": "clear tag",
+    g: "green tag",
+    r: "red tag",
+    y: "yellow tag",
+    b: "blue tag",
+    p: "purple tag",
+    o: "orange tag",
+    k: "pink tag",
+    t: "teal tag",
+    w: "gray tag"
+  };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -250,10 +263,10 @@
         var val = data.pins[k];
         if (idx < 0 || idx >= N || next.marks[idx]) return;
         if (Array.isArray(val)) {
-          var t = PIN_ORDER.indexOf(val[0]) > 0 ? val[0] : "";
-          var b = PIN_ORDER.indexOf(val[1]) > 0 ? val[1] : "";
+          var t = PIN_KEYS.indexOf(val[0]) >= 0 ? val[0] : "";
+          var b = PIN_KEYS.indexOf(val[1]) >= 0 ? val[1] : "";
           if (t || b) next.pins[idx] = [t, b];
-        } else if (PIN_ORDER.indexOf(val) > 0) {
+        } else if (PIN_KEYS.indexOf(val) >= 0) {
           next.pins[idx] = [val, ""];
         }
       });
@@ -571,11 +584,32 @@
     var s = slot === 1 ? 1 : 0;
     closePinMenu();
     var cur = state.pins[i] ? [state.pins[i][0] || "", state.pins[i][1] || ""] : ["", ""];
-    cur[s] = color && PIN_ORDER.indexOf(color) > 0 ? color : "";
+    cur[s] = color && PIN_KEYS.indexOf(color) >= 0 ? color : "";
     if (cur[0] || cur[1]) state.pins[i] = cur;
     else delete state.pins[i];
     save();
     render();
+  }
+
+  function togglePinColor(i, slot, color) {
+    if (!state || i < 0 || i >= N || state.marks[i]) return;
+    var s = slot === 1 ? 1 : 0;
+    var pair = state.pins[i] || ["", ""];
+    setPin(i, s, pair[s] === color ? "" : color);
+  }
+
+  function digitFromKey(e) {
+    if (e.code) {
+      var m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+      if (m) return Number(m[1]);
+    }
+    if (e.key && e.key.length === 1) {
+      if (e.key >= "0" && e.key <= "9") return Number(e.key);
+      var shifted = ")!@#$%^&*(";
+      var si = shifted.indexOf(e.key);
+      if (si >= 0) return si;
+    }
+    return -1;
   }
 
   function cyclePin(i, slot) {
@@ -899,8 +933,20 @@
       if (!state.marks[lastNav]) { e.preventDefault(); state.selected = lastNav; mark("criminal"); }
       return;
     }
+    var digit = digitFromKey(e);
+    if (digit >= 0) {
+      var tagIdx = hoveredCard != null ? hoveredCard : lastNav;
+      if (tagIdx != null && !state.marks[tagIdx]) {
+        e.preventDefault();
+        var slot = e.shiftKey ? 1 : 0;
+        if (digit === 0) setPin(tagIdx, slot, "");
+        else togglePinColor(tagIdx, slot, PIN_KEYS[digit - 1]);
+      }
+      return;
+    }
     if (e.key === "t" || e.key === "T") {
-      if (!state.marks[lastNav]) { e.preventDefault(); cyclePin(lastNav, e.shiftKey ? 1 : 0); }
+      var cycIdx = hoveredCard != null ? hoveredCard : lastNav;
+      if (!state.marks[cycIdx]) { e.preventDefault(); cyclePin(cycIdx, e.shiftKey ? 1 : 0); }
       return;
     }
     if (e.key === "Escape") {
@@ -1077,13 +1123,18 @@
 
   boardEl.addEventListener("mouseover", function (e) {
     if (!state) return;
+    var card = e.target.closest ? e.target.closest(".card") : null;
+    hoveredCard = card ? Number(card.dataset.i) : null;
     var stmt = e.target.closest ? e.target.closest(".statement") : null;
     if (!stmt) { setRefMask(0); return; }
     var idx = Number(stmt.dataset.dim);
     setRefMask(Clues.clueTargets ? Clues.clueTargets(state.puzzle.clues[idx]) : 0);
   });
 
-  boardEl.addEventListener("mouseleave", function () { setRefMask(0); });
+  boardEl.addEventListener("mouseleave", function () {
+    hoveredCard = null;
+    setRefMask(0);
+  });
 
   boardEl.addEventListener("focusin", function (e) {
     if (!state) return;
