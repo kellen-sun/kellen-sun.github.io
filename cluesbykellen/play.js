@@ -19,13 +19,13 @@
   var lastJobClick = { job: "", at: 0 };
   var lastNav = 0;
   var flashTimers = {};
-  var pinMenuIdx = null;
+  var pinMenu = null;
   var pinDrag = null;
   var suppressPinClickUntil = 0;
   var state = null;
-  var PIN_ORDER = ["", "g", "r", "b", "a"];
-  var PIN_CHOICES = ["g", "r", "b", "a", ""];
-  var PIN_LABELS = { "": "clear tag", g: "green tag", r: "red tag", b: "blue tag", a: "amber tag" };
+  var PIN_ORDER = ["", "r", "g", "b", "y", "p"];
+  var PIN_CHOICES = ["r", "g", "b", "y", "p", ""];
+  var PIN_LABELS = { "": "clear tag", r: "red tag", g: "green tag", b: "blue tag", y: "yellow tag", p: "purple tag" };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -135,6 +135,7 @@
       pins: {},
       hlJob: null,
       nudgeTarget: null,
+      nudgeClues: [],
       nudgeLevel: 0,
       dimmed: {},
       selected: null,
@@ -244,7 +245,14 @@
       Object.keys(data.pins).forEach(function (k) {
         var idx = Number(k);
         var val = data.pins[k];
-        if (idx >= 0 && idx < N && !next.marks[idx] && PIN_ORDER.indexOf(val) > 0) next.pins[idx] = val;
+        if (idx < 0 || idx >= N || next.marks[idx]) return;
+        if (Array.isArray(val)) {
+          var t = PIN_ORDER.indexOf(val[0]) > 0 ? val[0] : "";
+          var b = PIN_ORDER.indexOf(val[1]) > 0 ? val[1] : "";
+          if (t || b) next.pins[idx] = [t, b];
+        } else if (PIN_ORDER.indexOf(val) > 0) {
+          next.pins[idx] = [val, ""];
+        }
       });
     }
     next.elapsedBase = Number(data.elapsed) || 0;
@@ -307,7 +315,7 @@
         if (!state.marks[i] && state.lastPopped === i) cls += " popped";
         if (state.hlJob && p.job === state.hlJob) cls += " hl-job";
         if (state.selected === i) cls += " selected";
-        if (state.nudgeTarget === i && !state.marks[i]) cls += " nudged";
+        if (state.nudgeTarget === i && state.nudgeLevel >= 2 && !state.marks[i]) cls += " nudged";
         tag = "";
         if (state.marks[i] === "innocent") tag = "Innocent";
         else if (state.marks[i] === "criminal") tag = "Criminal";
@@ -319,12 +327,16 @@
           '<span class="job" data-job="' + esc(p.job) + '">' + esc(p.job) + "</span>" +
           "</button>";
         if (!state.marks[i]) {
-          var pinColor = state.pins[i] || "";
-          html += '<button type="button" class="pin" data-pin="' + i + '" data-color="' + pinColor + '" title="Hold or click to pick color tag (or right-click card)" aria-label="Tag ' + esc(p.name) + ': ' + (pinColor ? PIN_LABELS[pinColor] : "no tag") + '"><span class="pin-dot"></span></button>';
+          var pair = state.pins[i] || ["", ""];
+          var topC = pair[0] || "";
+          var botC = pair[1] || "";
+          html += '<button type="button" class="pin pin-top" data-pin="' + i + '" data-slot="0" data-color="' + topC + '" title="Hold or click to pick top tag" aria-label="Top tag for ' + esc(p.name) + ': ' + (topC ? PIN_LABELS[topC] : "no tag") + '"><span class="pin-dot"></span></button>';
+          html += '<button type="button" class="pin pin-bot" data-pin="' + i + '" data-slot="1" data-color="' + botC + '" title="Hold or click to pick bottom tag" aria-label="Bottom tag for ' + esc(p.name) + ': ' + (botC ? PIN_LABELS[botC] : "no tag") + '"><span class="pin-dot"></span></button>';
         }
         if (state.marks[i] || state.visible[i]) {
           clue = state.puzzle.clues[i];
-          stmtCls = "statement" + (state.dimmed[i] ? " dim" : "");
+          var isHintClue = state.nudgeClues && state.nudgeClues.indexOf(i) >= 0;
+          stmtCls = "statement" + (state.dimmed[i] ? " dim" : "") + (isHintClue ? " hint-clue" : "");
           if (state.marks[i]) {
             if (clue && clue.aside) {
               stmtCls += " aside";
@@ -352,7 +364,7 @@
       }
     }
     boardEl.innerHTML = html;
-    pinMenuIdx = null;
+    pinMenu = null;
   }
 
   function renderAction() {
@@ -382,6 +394,11 @@
     ];
   }
 
+  function dateLabel(puzzle) {
+    var tier = puzzle.difficulty && puzzle.difficulty.tier ? " · " + puzzle.difficulty.tier : "";
+    return puzzle.label + tier;
+  }
+
   function shareGridRows() {
     var rows = [];
     var r, c, i, line;
@@ -389,8 +406,8 @@
       line = "";
       for (c = 0; c < 4; c++) {
         i = r * 4 + c;
-        if (state.cellMistakes[i] > 0 || (state.cellNudges[i] || 0) >= 2) line += "🟧";
-        else if ((state.cellNudges[i] || 0) === 1) line += "🟨";
+        if (state.cellMistakes[i] > 0 || (state.cellNudges[i] || 0) >= 3) line += "🟧";
+        else if ((state.cellNudges[i] || 0) >= 1) line += "🟨";
         else line += "🟩";
       }
       rows.push(line);
@@ -404,7 +421,7 @@
     if (state.puzzle.ymd !== Clues.todayYmd()) url += "?d=" + state.puzzle.ymd;
     return [
       "Clues by Kellen",
-      state.puzzle.label,
+      dateLabel(state.puzzle),
       rows.join("\n"),
       resultBits().join(" · "),
       url
@@ -421,7 +438,7 @@
     }
     winEl.innerHTML =
       '<h2 id="win-title">Settled</h2>' +
-      '<p class="win-date">' + esc(state.puzzle.label) + "</p>" +
+      '<p class="win-date">' + esc(dateLabel(state.puzzle)) + "</p>" +
       '<div class="win-grid" aria-label="Result grid">' + esc(shareGridRows().join("\n")) + "</div>" +
       '<p class="win-stats">' + esc(resultBits().join(" · ")) + "</p>" +
       '<div class="win-actions">' +
@@ -450,8 +467,18 @@
     daysEl.innerHTML = html;
   }
 
+  function hasAnyPins() {
+    if (!state || !state.pins) return false;
+    var keys = Object.keys(state.pins);
+    for (var k = 0; k < keys.length; k++) {
+      var pair = state.pins[keys[k]];
+      if (pair && (pair[0] || pair[1])) return true;
+    }
+    return false;
+  }
+
   function render() {
-    dateEl.textContent = state.puzzle.label;
+    dateEl.textContent = dateLabel(state.puzzle);
     document.title = "Clues by Kellen — " + state.puzzle.label;
     statsEl.textContent = statsText();
     renderBoard();
@@ -460,6 +487,8 @@
     renderDays();
     var nudgeBtn = document.getElementById("nudge-btn");
     if (nudgeBtn) nudgeBtn.disabled = !!state.won;
+    var clearTagsBtn = document.getElementById("clear-tags-btn");
+    if (clearTagsBtn) clearTagsBtn.hidden = !hasAnyPins();
   }
 
   function select(i) {
@@ -470,7 +499,9 @@
     disarmReset();
     render();
     var head = boardEl.querySelector('.head[data-i="' + i + '"]');
-    if (head) head.focus();
+    if (head && head.focus) {
+      try { head.focus({ preventScroll: true }); } catch (e) { head.focus(); }
+    }
   }
 
   function flashCard(i) {
@@ -495,20 +526,33 @@
     render();
   }
 
-  function setPin(i, color) {
+  function setPin(i, slot, color) {
     if (!state || i < 0 || i >= N || state.marks[i]) return;
+    var s = slot === 1 ? 1 : 0;
     closePinMenu();
-    if (color && PIN_ORDER.indexOf(color) > 0) state.pins[i] = color;
+    var cur = state.pins[i] ? [state.pins[i][0] || "", state.pins[i][1] || ""] : ["", ""];
+    cur[s] = color && PIN_ORDER.indexOf(color) > 0 ? color : "";
+    if (cur[0] || cur[1]) state.pins[i] = cur;
     else delete state.pins[i];
     save();
     render();
   }
 
-  function cyclePin(i) {
+  function cyclePin(i, slot) {
     if (!state || i < 0 || i >= N || state.marks[i]) return;
-    var cur = state.pins[i] || "";
+    var s = slot === 1 ? 1 : 0;
+    var pair = state.pins[i] || ["", ""];
+    var cur = pair[s] || "";
     var idx = PIN_ORDER.indexOf(cur);
-    setPin(i, PIN_ORDER[(idx + 1) % PIN_ORDER.length]);
+    setPin(i, s, PIN_ORDER[(idx + 1) % PIN_ORDER.length]);
+  }
+
+  function clearAllPins() {
+    if (!state) return;
+    closePinMenu();
+    state.pins = {};
+    save();
+    render();
   }
 
   function closePinMenu() {
@@ -516,29 +560,32 @@
       var menus = boardEl.querySelectorAll(".pin-menu");
       for (var k = 0; k < menus.length; k++) if (menus[k].remove) menus[k].remove();
     }
-    pinMenuIdx = null;
+    pinMenu = null;
     pinDrag = null;
   }
 
-  function openPinMenu(i) {
+  function openPinMenu(i, slot) {
     if (!state || i < 0 || i >= N || state.marks[i]) return;
+    var s = slot === 1 ? 1 : 0;
     closePinMenu();
     var card = boardEl.querySelector ? boardEl.querySelector('.card[data-i="' + i + '"]') : null;
     if (!card || !document.createElement) return;
-    var cur = state.pins[i] || "";
+    var pair = state.pins[i] || ["", ""];
+    var cur = pair[s] || "";
     var menu = document.createElement("div");
-    menu.className = "pin-menu";
+    menu.className = "pin-menu" + (s === 1 ? " pin-menu-bot" : "");
     menu.dataset.for = String(i);
+    menu.dataset.slot = String(s);
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "Tag color for " + Clues.NAMES[i]);
+    menu.setAttribute("aria-label", (s === 1 ? "Bottom" : "Top") + " tag color for " + Clues.NAMES[i]);
     menu.innerHTML = PIN_CHOICES.map(function (c) {
       var isCur = c === cur ? " current" : "";
       var label = c ? PIN_LABELS[c] : "Clear tag";
       var inner = c ? "" : "×";
-      return '<button type="button" class="pin-opt' + isCur + '" data-pick="' + c + '" data-for="' + i + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + inner + "</button>";
+      return '<button type="button" class="pin-opt' + isCur + '" data-pick="' + c + '" data-for="' + i + '" data-slot="' + s + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + inner + "</button>";
     }).join("");
     card.appendChild(menu);
-    pinMenuIdx = i;
+    pinMenu = { idx: i, slot: s };
   }
 
   function setRefMask(mask) {
@@ -595,8 +642,9 @@
     state.selected = null;
     lastNav = i;
     state.possible = Clues.applyMark(state.possible, i, type, clue, already);
-    if (state.nudgeTarget === i) {
+    if (state.nudgeTarget === i || (state.nudgeClues && state.nudgeClues.length)) {
       state.nudgeTarget = null;
+      state.nudgeClues = [];
       state.nudgeLevel = 0;
     }
     if (!state.possible.length) {
@@ -663,9 +711,19 @@
     var current = null;
     var n;
     for (n = 0; n < options.length; n++) if (options[n].i === state.nudgeTarget) current = options[n];
-    if (current && state.nudgeLevel >= 2) {
+    if (current && state.nudgeLevel >= 3) {
       state.selected = current.i;
       setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      render();
+      return;
+    }
+    if (current && state.nudgeLevel === 2) {
+      state.nudgeLevel = 3;
+      state.nudges++;
+      state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 3);
+      state.selected = current.i;
+      setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      save();
       render();
       return;
     }
@@ -674,18 +732,36 @@
       state.nudges++;
       state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 2);
       state.selected = current.i;
-      setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      setNote("Those statements settle " + Clues.NAMES[current.i] + ".");
       save();
       render();
       return;
     }
+    // Tier 1: pick the settled target with the smallest minimal clue subset and highlight those clues
     var pick = options[0];
+    var bestClues = null;
+    if (Clues.hintClues) {
+      for (n = 0; n < options.length; n++) {
+        var subset = Clues.hintClues(state.puzzle, state.marks, state.visible, options[n].i);
+        if (!bestClues || (subset.length > 0 && subset.length < bestClues.length)) {
+          bestClues = subset;
+          pick = options[n];
+          if (bestClues.length === 1) break;
+        }
+      }
+    }
     state.nudgeTarget = pick.i;
+    state.nudgeClues = bestClues || [];
     state.nudgeLevel = 1;
     state.nudges++;
     state.cellNudges[pick.i] = Math.max(state.cellNudges[pick.i] || 0, 1);
-    state.selected = pick.i;
-    setNote("The open statements settle " + Clues.NAMES[pick.i] + ".");
+    if (state.nudgeClues.length === 1) {
+      setNote("Look closely at " + Clues.NAMES[state.nudgeClues[0]] + "’s statement.");
+    } else if (state.nudgeClues.length > 1 && state.nudgeClues.length <= 3) {
+      setNote("Look closely at the statements from " + formatList(state.nudgeClues) + ".");
+    } else {
+      setNote("Combine the highlighted statements.");
+    }
     save();
     render();
   }
@@ -775,11 +851,11 @@
       return;
     }
     if (e.key === "t" || e.key === "T") {
-      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); cyclePin(state.selected); }
+      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); cyclePin(state.selected, e.shiftKey ? 1 : 0); }
       return;
     }
     if (e.key === "Escape") {
-      if (pinMenuIdx != null) {
+      if (pinMenu != null) {
         e.preventDefault();
         closePinMenu();
         return;
@@ -822,6 +898,8 @@
 
   var resultBtn = document.getElementById("result-btn");
   if (resultBtn) resultBtn.addEventListener("click", openWin);
+  var clearTagsBtn = document.getElementById("clear-tags-btn");
+  if (clearTagsBtn) clearTagsBtn.addEventListener("click", clearAllPins);
   document.getElementById("help-btn").addEventListener("click", openHelp);
   document.getElementById("help-close").addEventListener("click", function () { helpEl.close(); });
   helpEl.addEventListener("click", function (e) { if (e.target === helpEl) helpEl.close(); });
@@ -833,11 +911,12 @@
     if (!pin || !state) return;
     if (e.button && e.button !== 0) return;
     var idx = Number(pin.dataset.pin);
+    var slot = Number(pin.dataset.slot) === 1 ? 1 : 0;
     if (state.marks[idx]) return;
     e.preventDefault();
-    var wasOpen = pinMenuIdx === idx;
-    if (!wasOpen) openPinMenu(idx);
-    pinDrag = { idx: idx, closeOnTap: wasOpen, hotOpt: null };
+    var wasOpen = pinMenu && pinMenu.idx === idx && pinMenu.slot === slot;
+    if (!wasOpen) openPinMenu(idx, slot);
+    pinDrag = { idx: idx, slot: slot, closeOnTap: wasOpen, hotOpt: null };
   });
 
   document.addEventListener("pointermove", function (e) {
@@ -845,7 +924,7 @@
     var el = document.elementFromPoint(e.clientX, e.clientY);
     var opt = el && el.closest ? el.closest(".pin-opt") : null;
     if (pinDrag.hotOpt && pinDrag.hotOpt !== opt) pinDrag.hotOpt.classList.remove("hot");
-    if (opt && Number(opt.dataset.for) === pinDrag.idx) {
+    if (opt && Number(opt.dataset.for) === pinDrag.idx && Number(opt.dataset.slot) === pinDrag.slot) {
       opt.classList.add("hot");
       pinDrag.hotOpt = opt;
     } else {
@@ -859,9 +938,9 @@
     pinDrag = null;
     var el = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
     var opt = (el && el.closest ? el.closest(".pin-opt") : null) || drag.hotOpt;
-    if (opt && Number(opt.dataset.for) === drag.idx) {
+    if (opt && Number(opt.dataset.for) === drag.idx && Number(opt.dataset.slot) === drag.slot) {
       suppressPinClickUntil = Date.now() + 250;
-      setPin(drag.idx, opt.dataset.pick);
+      setPin(drag.idx, drag.slot, opt.dataset.pick);
       return;
     }
     if (drag.closeOnTap) {
@@ -875,18 +954,19 @@
   boardEl.addEventListener("click", function (e) {
     var opt = e.target.closest(".pin-opt");
     if (opt) {
-      setPin(Number(opt.dataset.for), opt.dataset.pick);
+      setPin(Number(opt.dataset.for), Number(opt.dataset.slot), opt.dataset.pick);
       return;
     }
     var pin = e.target.closest(".pin");
     if (pin) {
       if (Date.now() < suppressPinClickUntil) return;
       var pinIdx = Number(pin.dataset.pin);
-      if (pinMenuIdx === pinIdx) closePinMenu();
-      else openPinMenu(pinIdx);
+      var pinSlot = Number(pin.dataset.slot) === 1 ? 1 : 0;
+      if (pinMenu && pinMenu.idx === pinIdx && pinMenu.slot === pinSlot) closePinMenu();
+      else openPinMenu(pinIdx, pinSlot);
       return;
     }
-    if (pinMenuIdx != null) closePinMenu();
+    if (pinMenu != null) closePinMenu();
     var link = e.target.closest(".who-link");
     if (link) {
       flashCard(Number(link.dataset.i));
@@ -929,11 +1009,12 @@
     var idx = Number(card.dataset.i);
     if (state.marks[idx]) return;
     e.preventDefault();
-    openPinMenu(idx);
+    var pair = state.pins[idx] || ["", ""];
+    openPinMenu(idx, pair[0] && !pair[1] ? 1 : 0);
   });
 
   document.addEventListener("click", function (e) {
-    if (pinMenuIdx == null) return;
+    if (pinMenu == null) return;
     if (e.target && e.target.closest && (e.target.closest(".pin-menu") || e.target.closest(".pin"))) return;
     closePinMenu();
   });

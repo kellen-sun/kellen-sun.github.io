@@ -1235,11 +1235,14 @@
         };
       })
     };
+    var diff = analyzeDifficulty(puzzle, built.solution);
+    puzzle.difficulty = { score: diff.score, tier: diff.tier };
     if (opts && opts.debug) {
       puzzle.solution = built.solution;
       puzzle.waves = built.waves;
       puzzle.fallback = !!built.fallback;
       puzzle.meta = meta;
+      puzzle.diff = diff;
       var families = {};
       var liars = 0;
       var i;
@@ -1513,6 +1516,62 @@
     };
   }
 
+  function hintClues(puzzle, marks, visible, target) {
+    var open = [];
+    var knownMask = 0;
+    var solMask = 0;
+    var i, a, b, c, m;
+    for (i = 0; i < N; i++) {
+      if (marks[i]) {
+        knownMask |= 1 << i;
+        if (marks[i] === "criminal") solMask |= 1 << i;
+      }
+      if ((marks[i] || (visible && visible[i])) && puzzle.clues[i] && !puzzle.clues[i].aside) {
+        open.push(i);
+      }
+    }
+    var base = masksForKnown(knownMask, solMask);
+    var singles = new Array(open.length);
+    // 1. Check single open clues
+    for (i = 0; i < open.length; i++) {
+      a = open[i];
+      singles[i] = applyBiconditional(base, a, puzzle.clues[a]);
+      if (forcedType(singles[i], target)) return [a];
+    }
+    // 2. Check pairs of open clues
+    for (i = 0; i < open.length; i++) {
+      for (var j = i + 1; j < open.length; j++) {
+        b = open[j];
+        m = applyBiconditional(singles[i], b, puzzle.clues[b]);
+        if (forcedType(m, target)) return [open[i], b];
+      }
+    }
+    // 3. Check triples of open clues (bounded for speed)
+    if (open.length <= 10) {
+      for (i = 0; i < open.length; i++) {
+        for (var j2 = i + 1; j2 < open.length; j2++) {
+          var pairM = applyBiconditional(singles[i], open[j2], puzzle.clues[open[j2]]);
+          for (var k = j2 + 1; k < open.length; k++) {
+            c = open[k];
+            m = applyBiconditional(pairM, c, puzzle.clues[c]);
+            if (forcedType(m, target)) return [open[i], open[j2], c];
+          }
+        }
+      }
+    }
+    // 4. Fallback: greedy minimization over all open clues
+    var active = open.slice();
+    for (i = active.length - 1; i >= 0; i--) {
+      var cur = base;
+      for (var r = 0; r < active.length; r++) {
+        if (r === i) continue;
+        cur = applyBiconditional(cur, active[r], puzzle.clues[active[r]]);
+      }
+      if (forcedType(cur, target)) active.splice(i, 1);
+    }
+    return active;
+  }
+
   function playRandom(puzzle, solution, rng) {
     return replay(puzzle, solution, function (options) {
       return options[Math.floor(rng() * options.length)];
@@ -1532,6 +1591,7 @@
     catalog: catalog,
     clueTargets: clueTargets,
     analyzeDifficulty: analyzeDifficulty,
+    hintClues: hintClues,
     generate: generate,
     openingPossible: openingPossible,
     applyBiconditional: applyBiconditional,

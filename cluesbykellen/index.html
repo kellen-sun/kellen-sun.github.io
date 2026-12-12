@@ -18,16 +18,21 @@
       --muted: #6f675f;
       --card: #fffcf7;
       --line: #ddd6ca;
-      --inn: #e5f2e8;
-      --inn-ink: #14532d;
-      --crim: #f8e6e2;
-      --crim-ink: #7f1d1d;
-      --stamp: #9f1239;
+      /* High-contrast, red-green colorblind-friendly pair (cool teal-emerald vs vermilion-coral) */
+      --inn: #d6f2ec;
+      --inn-ink: #04624c;
+      --inn-line: #49b69c;
+      --crim: #fde1d6;
+      --crim-ink: #9e220c;
+      --crim-line: #e06b4f;
+      --stamp: #b42318;
       --hl-job: #b45309;
-      --pin-g: #15803d;
-      --pin-r: #b91c1c;
-      --pin-b: #1d4ed8;
-      --pin-a: #d97706;
+      --hint: #2563eb;
+      --pin-r: #dc2626;
+      --pin-g: #009e73;
+      --pin-b: #2563eb;
+      --pin-y: #eab308;
+      --pin-p: #9333ea;
     }
 
     html.dark {
@@ -37,19 +42,25 @@
       --muted: #a39b90;
       --card: #1c1b18;
       --line: #34322c;
-      --inn: #16281c;
-      --inn-ink: #b7e4c7;
-      --crim: #2c1916;
-      --crim-ink: #f3c1b8;
-      --stamp: #fb7185;
+      --inn: #0f2f29;
+      --inn-ink: #6ee7d2;
+      --inn-line: #2aa38d;
+      --crim: #3c1811;
+      --crim-ink: #ffb49e;
+      --crim-line: #d95d43;
+      --stamp: #ff8066;
       --hl-job: #f59e0b;
-      --pin-g: #4ade80;
-      --pin-r: #f87171;
+      --hint: #60a5fa;
+      --pin-r: #ff5a36;
+      --pin-g: #2dd4bf;
       --pin-b: #60a5fa;
-      --pin-a: #fbbf24;
+      --pin-y: #facc15;
+      --pin-p: #c084fc;
     }
 
     * { box-sizing: border-box; }
+
+    html { scrollbar-gutter: stable; }
 
     body {
       margin: 0;
@@ -210,57 +221,66 @@
 
     .pin {
       position: absolute;
-      top: 0.2rem;
-      right: 0.2rem;
-      width: 1.15rem;
-      height: 1.15rem;
+      right: 0.16rem;
+      width: 1.1rem;
+      height: 1.1rem;
       display: grid;
       place-items: center;
       padding: 0;
       border: 0;
       background: transparent;
       cursor: pointer;
+      z-index: 2;
     }
 
+    .pin.pin-top { top: 0.16rem; }
+    .pin.pin-bot { bottom: 0.16rem; }
+
     .pin-dot {
-      width: 0.54rem;
-      height: 0.54rem;
+      width: 0.52rem;
+      height: 0.52rem;
       border-radius: 50%;
       border: 1px solid var(--line);
       background: transparent;
-      opacity: 0.3;
+      opacity: 0.28;
       transition: opacity 0.15s ease, transform 0.15s ease;
     }
 
     .card:hover .pin-dot,
     .pin:focus-visible .pin-dot { opacity: 0.85; }
-    .pin:hover .pin-dot { transform: scale(1.18); }
+    .pin:hover .pin-dot { transform: scale(1.2); }
 
-    .pin[data-color="g"] .pin-dot { background: var(--pin-g); border-color: var(--pin-g); opacity: 1; }
     .pin[data-color="r"] .pin-dot { background: var(--pin-r); border-color: var(--pin-r); opacity: 1; }
+    .pin[data-color="g"] .pin-dot { background: var(--pin-g); border-color: var(--pin-g); opacity: 1; }
     .pin[data-color="b"] .pin-dot { background: var(--pin-b); border-color: var(--pin-b); opacity: 1; }
-    .pin[data-color="a"] .pin-dot { background: var(--pin-a); border-color: var(--pin-a); opacity: 1; }
+    .pin[data-color="y"] .pin-dot { background: var(--pin-y); border-color: var(--pin-y); opacity: 1; }
+    .pin[data-color="p"] .pin-dot { background: var(--pin-p); border-color: var(--pin-p); opacity: 1; }
 
     .pin-menu {
       position: absolute;
-      top: -0.25rem;
-      right: 0.15rem;
+      top: -0.22rem;
+      right: 0.12rem;
       z-index: 15;
       display: flex;
       align-items: center;
-      gap: 0.28rem;
-      padding: 0.24rem 0.34rem;
+      gap: 0.26rem;
+      padding: 0.22rem 0.32rem;
       border: 1px solid var(--fg);
       border-radius: 999px;
       background: var(--card);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
       user-select: none;
       touch-action: none;
     }
 
+    .pin-menu.pin-menu-bot {
+      top: auto;
+      bottom: -0.22rem;
+    }
+
     .pin-opt {
-      width: 0.95rem;
-      height: 0.95rem;
+      width: 0.92rem;
+      height: 0.92rem;
       padding: 0;
       border-radius: 50%;
       border: 1.5px solid transparent;
@@ -274,10 +294,11 @@
     .pin-opt:hover,
     .pin-opt.hot { transform: scale(1.25); }
     .pin-opt.current { border-color: var(--fg); }
-    .pin-opt[data-pick="g"] { background: var(--pin-g); }
     .pin-opt[data-pick="r"] { background: var(--pin-r); }
+    .pin-opt[data-pick="g"] { background: var(--pin-g); }
     .pin-opt[data-pick="b"] { background: var(--pin-b); }
-    .pin-opt[data-pick="a"] { background: var(--pin-a); }
+    .pin-opt[data-pick="y"] { background: var(--pin-y); }
+    .pin-opt[data-pick="p"] { background: var(--pin-p); }
     .pin-opt[data-pick=""] {
       border-color: var(--line);
       color: var(--muted);
@@ -316,6 +337,7 @@
     .statement.unverified {
       border-style: dashed;
       border-color: color-mix(in srgb, var(--fg) 38%, transparent);
+      padding-right: 1.05rem;
     }
 
     .statement.aside {
@@ -325,14 +347,21 @@
 
     .statement.dim { opacity: 0.34; }
 
+    .statement.hint-clue {
+      opacity: 1;
+      border-style: solid;
+      border-color: var(--hint);
+      box-shadow: inset 0 0 0 1px var(--hint);
+    }
+
     .statement:focus-visible {
       outline: 2px solid var(--fg);
       outline-offset: 1px;
     }
 
-    .card.innocent { background: var(--inn); }
+    .card.innocent { background: var(--inn); border-color: var(--inn-line); }
     .card.innocent .tag { color: var(--inn-ink); }
-    .card.criminal { background: var(--crim); }
+    .card.criminal { background: var(--crim); border-color: var(--crim-line); }
     .card.criminal .tag { color: var(--crim-ink); }
     .card.open { color: var(--fg); }
     .card.faceup { border-color: color-mix(in srgb, var(--fg) 42%, var(--line)); }
@@ -371,6 +400,7 @@
     .action {
       margin-top: 0.6rem;
       padding-top: 0.5rem;
+      min-height: 5.2rem;
       border-top: 1px solid var(--line);
     }
 
@@ -522,6 +552,7 @@
       <p class="stats" id="stats"></p>
       <div class="tools">
         <button type="button" class="tool" id="result-btn" hidden>Result</button>
+        <button type="button" class="tool" id="clear-tags-btn" hidden>Clear tags</button>
         <button type="button" class="tool" id="help-btn">How to play</button>
         <button type="button" class="tool" id="nudge-btn">Nudge</button>
         <button type="button" class="tool" id="reset-btn">Clear</button>
@@ -554,7 +585,7 @@
       <li>“Exactly” is exact. “Everyone” means all four. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
       <li>“All criminals in row/column X are connected” means no innocent sits between two criminals in that line (0 or 1 criminal counts as connected).</li>
       <li>Double-click a job on a card to highlight both people with that job. Hover a statement to highlight who it refers to.</li>
-      <li>Hold (or click) the corner dot on an unmarked card—or right-click the card—to pick a color tag while tracing branches.</li>
+      <li>Hold (or click) either corner dot on the right side of an unmarked card—or right-click the card—to pick from five color tags while tracing branches.</li>
     </ul>
     <h3>Reading a lie</h3>
     <p>The sentence is simply false.</p>
@@ -567,7 +598,7 @@
       <li>“Both bakers are criminals” means at least one baker is innocent.</li>
       <li>“Row 1 has more criminals than row 2” means row 1 has fewer, or the same number.</li>
     </ul>
-    <p>You never need to guess. If a mark is refused, an open sentence still has something left in it. Nudge points at someone already settled. A second nudge on that person names which way.</p>
+    <p>You never need to guess. If a mark is refused, an open sentence still has something left in it. Nudge first highlights the statements that combine to force a move; a second nudge points at the person; a third names which way.</p>
     <p>A new grid arrives at midnight, New York time. Monday is the gentlest. By Sunday, more people are lying.</p>
     <p class="keys">Keys: arrows move, I innocent, C criminal, T tag color, N nudge, Esc clear highlight.</p>
     <button type="button" class="close" id="help-close">Close</button>
