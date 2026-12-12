@@ -1558,21 +1558,15 @@
     }
 
     var possible = opening.possible;
-    var hasDouble = false;
-    // Rarely (max 1 per puzzle), give one unverified opener two coupled statements
-    if (rng() < 0.30) {
-      var fpOrder = faceUp.slice();
-      shuffle(fpOrder, rng);
-      for (i = 0; i < fpOrder.length; i++) {
-        var dbl = tryAttachDouble(rng, fpOrder[i], clues[fpOrder[i]], banks, possible, used, (plan.maxOpen || 4) + 1);
-        if (dbl) {
-          clues[fpOrder[i]] = dbl.clue;
-          used[dbl.extra.sig] = 1;
-          used[dbl.extra.text] = 1;
-          possible = dbl.possible;
-          hasDouble = true;
-          break;
-        }
+    // Each unverified opener independently gets a small chance of a 2nd coupled statement
+    for (i = 0; i < faceUp.length; i++) {
+      if (rng() >= 0.16) continue;
+      var dbl = tryAttachDouble(rng, faceUp[i], clues[faceUp[i]], banks, possible, used, (plan.maxOpen || 4) + 1);
+      if (dbl) {
+        clues[faceUp[i]] = dbl.clue;
+        used[dbl.extra.sig] = 1;
+        used[dbl.extra.text] = 1;
+        possible = dbl.possible;
       }
     }
 
@@ -1602,14 +1596,13 @@
           commitPop(twist, clues, used, visible, pops, solvedCount);
           lastPopAt = solvedCount;
           possible = twist.possible;
-          if (!hasDouble && rng() < 0.35) {
+          if (rng() < 0.16) {
             var popDbl = tryAttachDouble(rng, twist.person, clues[twist.person], banks, possible, used, knownNow + 3);
             if (popDbl) {
               clues[twist.person] = popDbl.clue;
               used[popDbl.extra.sig] = 1;
               used[popDbl.extra.text] = 1;
               possible = popDbl.possible;
-              hasDouble = true;
             }
           }
           waves++;
