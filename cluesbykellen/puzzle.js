@@ -1,7 +1,7 @@
-// 4×4 daily grid. Innocents' statements hold; criminals' statements do not.
-// A mark is legal only when every assignment still allowed by the revealed
-// statements agrees on that person. Statements stay hidden until then,
-// so a liar's sentence is applied only after its polarity is known.
+// 4×4 daily grid. A real statement is true exactly when its speaker is innocent.
+// Some statements start face up, before the role is known. Some cards only talk.
+// The rest of a speaker's statement appears once that person is cleared.
+// A mark is legal only when every grid still allowed by the open statements agrees.
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 1;
+  var VERSION = 2;
   var NAMES = [
     "Avery", "Blake", "Casey", "Drew",
     "Ellis", "Finley", "Gray", "Harper",
@@ -152,6 +152,10 @@
         return countBits(m & COL_MASK[clue.a]) === countBits(m & COL_MASK[clue.b]);
       case "job":
         return countBits(m & JOB_MASK[clue.job]) === clue.k;
+      case "never":
+        return false;
+      case "always":
+        return true;
       default:
         return false;
     }
@@ -526,39 +530,135 @@
     return null;
   }
 
-  function initialPossible(puzzle) {
-    return filterStart(puzzle.start, puzzle.clues[puzzle.start]);
+  var ASIDES = [
+    "No comment.",
+    "I was home all night.",
+    "Ask somebody else.",
+    "The coffee is cold.",
+    "I don't know anything.",
+    "Leave me out of this.",
+    "I already told the officer.",
+    "That's not my job.",
+    "I have nothing to add.",
+    "Talk to my neighbor."
+  ];
+
+  var ALL_MASKS = null;
+  function allMasks() {
+    if (ALL_MASKS) return ALL_MASKS;
+    ALL_MASKS = new Array(65536);
+    var m;
+    for (m = 0; m < 65536; m++) ALL_MASKS[m] = m;
+    return ALL_MASKS;
   }
 
-  function canPlay(puzzle, solution) {
-    var possible = initialPossible(puzzle);
-    var marks = new Array(N);
-    var i, t, guard;
-    if (((solution >>> puzzle.start) & 1) !== 0) return false;
-    if (!holds(puzzle.clues[puzzle.start], solution)) return false;
+  function makeAside(rng, person) {
+    return {
+      aside: true,
+      family: "aside",
+      kind: "aside",
+      text: ASIDES[Math.floor(rng() * ASIDES.length)],
+      sig: "aside:" + person
+    };
+  }
+
+  function applyBiconditional(possible, person, clue) {
+    var next = [];
+    var i, m, innocent;
+    for (i = 0; i < possible.length; i++) {
+      m = possible[i];
+      innocent = ((m >>> person) & 1) === 0;
+      if (holds(clue, m) === innocent) next.push(m);
+    }
+    return next;
+  }
+
+  function applyMark(possible, person, type, clue, alreadyVisible) {
+    var next = [];
+    var bit = type === "criminal" ? 1 : 0;
+    var flag = 1 << person;
+    var i, m;
+    for (i = 0; i < possible.length; i++) {
+      m = possible[i];
+      if (bit === 1) {
+        if ((m & flag) === 0) continue;
+      } else if (m & flag) continue;
+      next.push(m);
+    }
+    if (clue && !clue.aside && !alreadyVisible) next = applyBiconditional(next, person, clue);
+    return next;
+  }
+
+  function openingPossible(puzzle) {
+    var possible = allMasks().slice();
+    var face = puzzle.faceUp || [];
+    var i;
+    for (i = 0; i < face.length; i++) {
+      possible = applyBiconditional(possible, face[i], puzzle.clues[face[i]]);
+    }
+    return possible;
+  }
+
+  function duePops(puzzle, marks, solved, seen) {
+    var pops = puzzle.pops || [];
+    var due = [];
+    var i, pop;
+    for (i = 0; i < pops.length; i++) {
+      pop = pops[i];
+      if (seen[pop.person]) continue;
+      if (marks[pop.person]) continue;
+      if (solved < pop.after) continue;
+      due.push(pop);
+    }
+    return due;
+  }
+
+  function replay(puzzle, solution, pickFn) {
+    var possible = openingPossible(puzzle);
     if (possible.indexOf(solution) < 0) return false;
-    marks[puzzle.start] = "innocent";
+    var marks = new Array(N);
+    var visible = {};
+    var seenPop = {};
+    var i, solved, guard, options, choice, person, already, clue, t, due, d;
+    var face = puzzle.faceUp || [];
+    for (i = 0; i < face.length; i++) visible[face[i]] = 1;
+    solved = 0;
     guard = 0;
-    while (true) {
-      var open = false;
-      for (i = 0; i < N; i++) if (!marks[i]) open = true;
-      if (!open) break;
-      if (++guard > N + 2) return false;
-      var moved = false;
+    while (solved < N) {
+      if (++guard > 48) return false;
+      due = duePops(puzzle, marks, solved, seenPop);
+      for (d = 0; d < due.length; d++) {
+        seenPop[due[d].person] = 1;
+        clue = puzzle.clues[due[d].person];
+        if (!clue || clue.aside) continue;
+        visible[due[d].person] = 1;
+        possible = applyBiconditional(possible, due[d].person, clue);
+        if (possible.indexOf(solution) < 0) return false;
+      }
+      options = [];
       for (i = 0; i < N; i++) {
         if (marks[i]) continue;
         t = forcedType(possible, i);
         if (!t) continue;
         if (((solution >>> i) & 1) !== (t === "criminal" ? 1 : 0)) return false;
-        marks[i] = t;
-        possible = applyType(possible, i, t, puzzle.clues[i]);
-        if (possible.indexOf(solution) < 0) return false;
-        moved = true;
-        break;
+        options.push({ i: i, t: t });
       }
-      if (!moved) return false;
+      if (!options.length) return false;
+      choice = pickFn(options);
+      person = choice.i;
+      already = !!visible[person];
+      marks[person] = choice.t;
+      clue = puzzle.clues[person];
+      if (clue && !clue.aside) visible[person] = 1;
+      possible = applyMark(possible, person, choice.t, clue, already);
+      if (possible.indexOf(solution) < 0) return false;
+      solved++;
     }
     return possible.length === 1 && possible[0] === solution;
+  }
+
+  function canPlay(puzzle, solution) {
+    return replay(puzzle, solution, function (options) { return options[0]; });
   }
 
   function buildBanks(rng, solution, allowIdentity) {
@@ -589,6 +689,100 @@
       banks.push(bank);
     }
     return banks;
+  }
+
+  function chosenHas(list, person) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].person === person) return true;
+    return false;
+  }
+
+  function findFaceUp(rng, banks, solution, maxKnown) {
+    var people = [];
+    var i;
+    for (i = 0; i < N; i++) people.push(i);
+    var attempt, step, placed, person, clue, next, pi, ci, tries, knownCount, n, lie, outside, split;
+    for (attempt = 0; attempt < 28; attempt++) {
+      shuffle(people, rng);
+      var possible = allMasks();
+      var chosen = [];
+      var used = {};
+      var success = false;
+      for (step = 0; step < 3; step++) {
+        placed = false;
+        tries = 0;
+        for (pi = 0; pi < people.length && tries < 12; pi++) {
+          person = people[pi];
+          if (chosenHas(chosen, person)) continue;
+          if (!banks[person].length) continue;
+          tries++;
+          var bank = banks[person].slice();
+          shuffle(bank, rng);
+          for (ci = 0; ci < bank.length && ci < 6; ci++) {
+            clue = bank[ci];
+            if (used[clue.sig] || used[clue.text]) continue;
+            next = applyBiconditional(possible, person, clue);
+            if (!next.length) continue;
+            knownCount = countBits(knownSplit(next).known);
+            if (knownCount > maxKnown) continue;
+            if (step > 0 && knownCount < 1) continue;
+            chosen.push({ person: person, clue: clue });
+            used[clue.sig] = 1;
+            used[clue.text] = 1;
+            possible = next;
+            placed = true;
+            break;
+          }
+          if (placed) break;
+        }
+        if (!placed) break;
+        if (step >= 1 && countBits(knownSplit(possible).known) >= 1) {
+          success = true;
+          if (rng() < 0.6) break;
+        }
+      }
+      if (!success) continue;
+      split = knownSplit(possible);
+      knownCount = countBits(split.known);
+      if (knownCount < 1 || knownCount > maxKnown) continue;
+      outside = false;
+      for (i = 0; i < N; i++) {
+        if ((split.known & (1 << i)) && !chosenHas(chosen, i)) outside = true;
+      }
+      if (!outside) continue;
+      lie = false;
+      for (n = 0; n < chosen.length; n++) {
+        if (((solution >>> chosen[n].person) & 1) === 1) lie = true;
+      }
+      if (!lie && attempt < 12) continue;
+      return { chosen: chosen, possible: possible, used: used };
+    }
+    return null;
+  }
+
+  function choosePop(rng, banks, possible, solution, solved, visible, used) {
+    var people = [];
+    var i, pi, ci, person, clue, next, known, before, best;
+    for (i = 0; i < N; i++) if (!solved[i] && !visible[i]) people.push(i);
+    shuffle(people, rng);
+    before = countBits(knownSplit(possible).known);
+    best = null;
+    for (pi = 0; pi < people.length && pi < 8; pi++) {
+      person = people[pi];
+      var bank = banks[person].slice();
+      shuffle(bank, rng);
+      for (ci = 0; ci < bank.length && ci < 6; ci++) {
+        clue = bank[ci];
+        if (used[clue.sig] || used[clue.text]) continue;
+        next = applyBiconditional(possible, person, clue);
+        if (!next.length) continue;
+        known = countBits(knownSplit(next).known);
+        var gain = known - before;
+        if (gain < 1 || gain > 4) continue;
+        if (!best || gain < best.gain) best = { person: person, clue: clue, possible: next, gain: gain };
+      }
+    }
+    return best;
   }
 
   function findOpening(rng, solution, banks, maxNew, allowIdentity) {
@@ -686,6 +880,20 @@
     return null;
   }
 
+  function faceUpSolved(faceUp, solved) {
+    var i;
+    for (i = 0; i < faceUp.length; i++) if (!solved[faceUp[i]]) return false;
+    return true;
+  }
+
+  function commitPop(pop, clues, used, visible, pops, solvedCount) {
+    clues[pop.person] = pop.clue;
+    used[pop.clue.text] = 1;
+    used[pop.clue.sig] = 1;
+    visible[pop.person] = 1;
+    pops.push({ after: solvedCount, person: pop.person });
+  }
+
   function tryOnce(rng, plan) {
     var solution = 0;
     var idx = [];
@@ -699,121 +907,160 @@
     var banks = buildBanks(rng, solution, plan.identity);
     for (i = 0; i < N; i++) if (!banks[i].length) return null;
 
-    var opening = findOpening(rng, solution, banks, plan.maxNew, plan.identity);
+    var opening = findFaceUp(rng, banks, solution, 6);
     if (!opening) return null;
-    if (opening.possible.indexOf(solution) < 0) return null;
 
     var clues = new Array(N);
-    clues[opening.person] = opening.clue;
-    var revealed = {};
-    revealed[opening.person] = 1;
-    var revealedCount = 1;
-    var used = {};
-    used[opening.clue.text] = 1;
-    used[opening.clue.sig] = 1;
+    var faceUp = [];
+    var used = opening.used;
+    for (i = 0; i < opening.chosen.length; i++) {
+      clues[opening.chosen[i].person] = opening.chosen[i].clue;
+      faceUp.push(opening.chosen[i].person);
+    }
+
     var possible = opening.possible;
+    var solved = {};
+    var solvedCount = 0;
+    var visible = {};
+    for (i = 0; i < faceUp.length; i++) visible[faceUp[i]] = 1;
+    var pops = [];
+    var popDone = !plan.pop;
+    var asideCount = 0;
     var waves = 1;
     var guard = 0;
 
-    while (revealedCount < N) {
-      if (++guard > N + 2) return null;
+    while (solvedCount < N) {
+      if (++guard > 48) return null;
+
+      if (!popDone && faceUpSolved(faceUp, solved) && solvedCount > faceUp.length) {
+        var early = choosePop(rng, banks, possible, solution, solved, visible, used);
+        popDone = true;
+        if (early) {
+          commitPop(early, clues, used, visible, pops, solvedCount);
+          possible = early.possible;
+          waves++;
+          continue;
+        }
+      }
+
       var split = knownSplit(possible);
       var frontier = [];
       for (i = 0; i < N; i++) {
-        if ((split.known & (1 << i)) && !revealed[i]) frontier.push(i);
+        if ((split.known & (1 << i)) && !solved[i]) frontier.push(i);
       }
-      if (!frontier.length) return null;
-
-      if (countBits(split.known) === N) {
-        for (i = 0; i < frontier.length; i++) {
-          var person = frontier[i];
-          var clue = null;
-          var bi;
-          for (bi = 0; bi < banks[person].length; bi++) {
-            if (!used[banks[person][bi].text] && !used[banks[person][bi].sig]) {
-              clue = banks[person][bi];
-              break;
-            }
+      if (!frontier.length) {
+        if (!popDone && plan.pop) {
+          var rescue = choosePop(rng, banks, possible, solution, solved, visible, used);
+          popDone = true;
+          if (rescue) {
+            commitPop(rescue, clues, used, visible, pops, solvedCount);
+            possible = rescue.possible;
+            waves++;
+            continue;
           }
-          if (!clue) clue = banks[person][0];
-          if (!clue) return null;
-          clues[person] = clue;
-          used[clue.text] = 1;
-          used[clue.sig] = 1;
-          revealed[person] = 1;
-          revealedCount++;
-          possible = applySolution(possible, person, clue, solution);
-          if (possible.indexOf(solution) < 0) return null;
+        }
+        return null;
+      }
+
+      var unassigned = [];
+      for (i = 0; i < frontier.length; i++) if (!clues[frontier[i]]) unassigned.push(frontier[i]);
+
+      if (countBits(split.known) === N || unassigned.length === 0) {
+        for (i = 0; i < unassigned.length; i++) {
+          clues[unassigned[i]] = makeAside(rng, unassigned[i]);
+          asideCount++;
+        }
+        for (i = 0; i < frontier.length; i++) {
+          if (!solved[frontier[i]]) {
+            solved[frontier[i]] = 1;
+            solvedCount++;
+          }
         }
         waves++;
         continue;
       }
 
-      var picked = pickFrontier(frontier, banks, possible, solution, used, rng, plan.maxNew);
+      var picked = pickFrontier(unassigned, banks, possible, solution, used, rng, plan.maxNew);
       if (!picked) return null;
-      for (i = 0; i < frontier.length; i++) {
-        person = frontier[i];
-        clue = picked.clues[person];
-        clues[person] = clue;
-        used[clue.text] = 1;
-        used[clue.sig] = 1;
-        revealed[person] = 1;
-        revealedCount++;
+      var clueMap = picked.clues;
+      var baseKnown = countBits(split.known);
+      var di, sj, dropped, trial, tk, speakersLeft;
+      for (di = unassigned.length - 1; di >= 0; di--) {
+        if (asideCount >= plan.asides) break;
+        speakersLeft = 0;
+        for (sj = 0; sj < unassigned.length; sj++) if (clueMap[unassigned[sj]]) speakersLeft++;
+        if (speakersLeft <= 1) break;
+        dropped = unassigned[di];
+        if (!clueMap[dropped]) continue;
+        trial = possible;
+        for (sj = 0; sj < unassigned.length; sj++) {
+          if (unassigned[sj] === dropped || !clueMap[unassigned[sj]]) continue;
+          trial = applySolution(trial, unassigned[sj], clueMap[unassigned[sj]], solution);
+        }
+        if (!trial.length) continue;
+        tk = countBits(knownSplit(trial).known);
+        if (tk > baseKnown || tk === N) {
+          delete clueMap[dropped];
+          clues[dropped] = makeAside(rng, dropped);
+          asideCount++;
+        }
       }
-      possible = picked.possible;
+
+      var cur = possible;
+      for (i = 0; i < unassigned.length; i++) {
+        var sp = unassigned[i];
+        if (!clueMap[sp]) {
+          if (!clues[sp]) {
+            clues[sp] = makeAside(rng, sp);
+            asideCount++;
+          }
+          continue;
+        }
+        clues[sp] = clueMap[sp];
+        used[clueMap[sp].text] = 1;
+        used[clueMap[sp].sig] = 1;
+        cur = applySolution(cur, sp, clueMap[sp], solution);
+      }
+      if (!cur.length) return null;
+      possible = cur;
+      for (i = 0; i < frontier.length; i++) {
+        if (!solved[frontier[i]]) {
+          solved[frontier[i]] = 1;
+          solvedCount++;
+        }
+      }
       waves++;
     }
 
-    if (possible.length !== 1 || possible[0] !== solution) return null;
+    for (i = 0; i < N; i++) if (!clues[i]) clues[i] = makeAside(rng, i);
     if (waves < plan.minWaves) return null;
-    for (i = 0; i < N; i++) if (!clues[i]) return null;
+    if (asideCount < 1) return null;
 
     return {
       solution: solution,
       waves: waves,
-      puzzle: {
-        start: opening.person,
-        clues: clues
-      }
+      puzzle: { faceUp: faceUp, clues: clues, pops: pops }
     };
   }
 
   function fallback(seed, liars) {
-    var rng = mulberry32((seed ^ 0x51f15e) >>> 0);
-    var idx = [];
-    var i;
-    for (i = 0; i < N; i++) idx.push(i);
-    shuffle(idx, rng);
-    var start = idx[0];
-    var solution = 0;
-    for (i = 1; i <= liars; i++) solution |= 1 << idx[i];
-    var order = idx.slice();
-    var clues = new Array(N);
-    for (i = 0; i < N - 1; i++) {
-      var speaker = order[i];
-      var subject = order[i + 1];
-      var subjectCrim = ((solution >>> subject) & 1) === 1;
-      var speakerInnoc = ((solution >>> speaker) & 1) === 0;
-      var claim = speakerInnoc ? subjectCrim : !subjectCrim;
-      clues[speaker] = bitClue(subject, claim);
+    var relax, rng, built;
+    for (relax = 0; relax < 10; relax++) {
+      rng = mulberry32((seed ^ 0x51f15e ^ (relax * 97)) >>> 0);
+      built = tryOnce(rng, {
+        liars: liars,
+        maxNew: 8,
+        minWaves: 2,
+        identity: true,
+        pop: relax % 2 === 0,
+        asides: 3
+      });
+      if (built) {
+        built.fallback = true;
+        return built;
+      }
     }
-    var last = order[N - 1];
-    var total = countBits(solution);
-    var lastInnoc = ((solution >>> last) & 1) === 0;
-    var say = lastInnoc ? total : (total === 0 ? 1 : 0);
-    clues[last] = {
-      family: "total",
-      kind: "tot",
-      k: say,
-      sig: "tot:" + say,
-      text: exactlyPhrase(say, "")
-    };
-    return {
-      solution: solution,
-      waves: N,
-      fallback: true,
-      puzzle: { start: start, clues: clues }
-    };
+    return null;
   }
 
   // Sunday has the most liars. Monday is the gentlest.
@@ -828,7 +1075,9 @@
       liars: LIARS[wd],
       maxNew: MAX_NEW[wd],
       minWaves: MIN_WAVES[wd],
-      identity: wd !== 0 && wd !== 6
+      identity: wd !== 0 && wd !== 6,
+      pop: wd !== 1,
+      asides: 4
     };
   }
 
@@ -839,9 +1088,13 @@
       ymd: ymdFromSeed(seed),
       label: labelFromSeed(seed),
       weekday: weekdayFromSeed(seed),
-      start: built.puzzle.start,
+      faceUp: built.puzzle.faceUp.slice(),
+      pops: built.puzzle.pops.map(function (pop) {
+        return { after: pop.after, person: pop.person };
+      }),
       clues: built.puzzle.clues.map(function (c) {
         return {
+          aside: !!c.aside,
           family: c.family,
           kind: c.kind,
           a: c.a,
@@ -884,7 +1137,9 @@
         liars: plan.liars,
         maxNew: plan.maxNew + relax,
         minWaves: Math.max(2, plan.minWaves - relax),
-        identity: plan.identity || relax >= 2
+        identity: plan.identity || relax >= 2,
+        pop: plan.pop || relax >= 2,
+        asides: Math.max(2, plan.asides - relax)
       };
       var a;
       for (a = 0; a < 18; a++) {
@@ -901,7 +1156,7 @@
       }
     }
     var fb = fallback(seed, plan.liars);
-    if (!canPlay(fb.puzzle, fb.solution)) {
+    if (!fb || !canPlay(packagePuzzle(fb, seed, {}, { debug: true }), fb.solution)) {
       throw new Error("Clues by Kellen failed to build a puzzle");
     }
     return packagePuzzle(fb, seed, {
@@ -978,31 +1233,9 @@
   }
 
   function playRandom(puzzle, solution, rng) {
-    var possible = initialPossible(puzzle);
-    var marks = new Array(N);
-    marks[puzzle.start] = "innocent";
-    var guard = 0;
-    while (true) {
-      var open = false;
-      var i;
-      for (i = 0; i < N; i++) if (!marks[i]) open = true;
-      if (!open) break;
-      if (++guard > N + 2) return false;
-      var options = [];
-      for (i = 0; i < N; i++) {
-        if (marks[i]) continue;
-        var t = forcedType(possible, i);
-        if (!t) continue;
-        if (((solution >>> i) & 1) !== (t === "criminal" ? 1 : 0)) return false;
-        options.push({ i: i, t: t });
-      }
-      if (!options.length) return false;
-      var pick = options[Math.floor(rng() * options.length)];
-      marks[pick.i] = pick.t;
-      possible = applyType(possible, pick.i, pick.t, puzzle.clues[pick.i]);
-      if (possible.indexOf(solution) < 0) return false;
-    }
-    return possible.length === 1;
+    return replay(puzzle, solution, function (options) {
+      return options[Math.floor(rng() * options.length)];
+    });
   }
 
   return {
@@ -1017,7 +1250,9 @@
     countBits: countBits,
     catalog: catalog,
     generate: generate,
-    initialPossible: initialPossible,
+    openingPossible: openingPossible,
+    applyBiconditional: applyBiconditional,
+    applyMark: applyMark,
     applyType: applyType,
     forcedType: forcedType,
     knownSplit: knownSplit,
