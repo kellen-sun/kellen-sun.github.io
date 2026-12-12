@@ -450,6 +450,11 @@
         line-height: 1.16;
         padding: 0.16rem 0.18rem 0.18rem;
       }
+      .statement.double {
+        font-size: clamp(7.4px, 8.8cqi, 9px);
+        line-height: 1.09;
+        padding: 0.1rem 0.14rem 0.12rem;
+      }
     }
 
     @container (max-width: 88px) {
@@ -457,6 +462,11 @@
         font-size: 8.6px;
         line-height: 1.14;
         padding: 0.14rem 0.16rem 0.16rem;
+      }
+      .statement.double {
+        font-size: 7.3px;
+        line-height: 1.08;
+        padding: 0.08rem 0.12rem 0.1rem;
       }
       .statement .pol {
         font-size: 7.2px;
@@ -477,6 +487,19 @@
     .statement.aside {
       color: var(--muted);
       font-style: italic;
+    }
+
+    .statement.double {
+      margin-top: 0.14rem;
+      padding: 0.14rem 0.22rem 0.16rem;
+      font-size: clamp(0.56rem, 6.3cqi, 0.64rem);
+      line-height: 1.13;
+    }
+    .stmt-line { display: block; }
+    .stmt-extra {
+      margin-top: 0.11rem;
+      padding-top: 0.1rem;
+      border-top: 1px dotted var(--line);
     }
 
     .statement.dim { opacity: 0.34; }
@@ -815,6 +838,8 @@
       <li>“Directly above” is the one person toward row 1. “Directly to the left” is toward column A. Rows run top to bottom. Columns are A to D, left to right.</li>
       <li>“Exactly” is exact. “Everyone” means all people in that group. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
       <li>“All criminals in row/column X are connected” means no innocent sits between two criminals in that line (0 or 1 criminal counts as connected).</li>
+      <li>“Bennie would say X” is true if Bennie’s role matches X (innocent and X is true, or criminal and X is false)—even before Bennie’s or the speaker’s role is known.</li>
+      <li>Occasionally an unmarked person makes two statements together: both are true if they are innocent, or both are lies if they are a criminal.</li>
       <li>Double-click a job on a card—or click a job word in a clue—to highlight everyone with that job. Hover a statement to highlight who it refers to.</li>
       <li>Hold (or click) either corner dot on the right side of an unmarked card—or right-click the card—to pick from five color tags while tracing branches. Or hover a card and press 1–9 for the top tag (Shift+1–9 for bottom, 0 to clear).</li>
     </ul>
@@ -827,6 +852,8 @@
       <li>“All criminals in row 2 are connected” means at least two criminals in row 2 are separated by an innocent.</li>
       <li>“Everyone in row 3 is innocent” means someone in that row is a criminal.</li>
       <li>“Every baker is a criminal” means at least one baker is innocent.</li>
+      <li>“If Bill is a criminal, Drew is innocent” as a lie means Bill <em>is</em> a criminal <strong>and</strong> Drew is a criminal (the condition holds, and the outcome fails).</li>
+      <li>“Bennie would say Drew is a criminal” as a lie means Bennie would say the opposite (so Bennie is innocent and Drew is innocent, or Bennie is criminal and Drew is criminal).</li>
       <li>“Row 1 has more criminals than row 2” means row 1 has fewer, or the same number.</li>
     </ul>
     <p>You never need to guess. If a mark is refused, an open sentence still has something left in it. Nudge first highlights the statements that combine to force a move; a second nudge points at the person; a third names which way.</p>

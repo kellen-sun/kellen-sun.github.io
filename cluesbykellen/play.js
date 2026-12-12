@@ -380,7 +380,8 @@
         if (state.marks[i] || state.visible[i]) {
           clue = state.puzzle.clues[i];
           var isHintClue = state.nudgeClues && state.nudgeClues.indexOf(i) >= 0;
-          stmtCls = "statement" + (state.dimmed[i] ? " dim" : "") + (isHintClue ? " hint-clue" : "");
+          var isDouble = !!(clue && !clue.aside && clue.extra);
+          stmtCls = "statement" + (state.dimmed[i] ? " dim" : "") + (isHintClue ? " hint-clue" : "") + (isDouble ? " double" : "");
           if (state.marks[i]) {
             if (clue && clue.aside) {
               stmtCls += " aside";
@@ -390,14 +391,18 @@
             } else {
               var lie = state.marks[i] === "criminal";
               polCls = lie ? "lie" : "true";
-              polText = lie ? "Lie" : "True";
-              bodyHtml = clueHtml(clue.text);
+              polText = lie ? (isDouble ? "Both lies" : "Lie") : (isDouble ? "Both true" : "True");
+              bodyHtml = isDouble
+                ? '<span class="stmt-line">' + clueHtml(clue.text) + '</span><span class="stmt-line stmt-extra">' + clueHtml(clue.extra.text) + "</span>"
+                : clueHtml(clue.text);
             }
           } else {
             stmtCls += " unverified";
             polCls = "unknown";
-            polText = "Truth or lie";
-            bodyHtml = clueHtml(clue.text);
+            polText = isDouble ? "2× Truth or lie" : "Truth or lie";
+            bodyHtml = isDouble
+              ? '<span class="stmt-line">' + clueHtml(clue.text) + '</span><span class="stmt-line stmt-extra">' + clueHtml(clue.extra.text) + "</span>"
+              : clueHtml(clue.text);
           }
           html += '<div class="' + stmtCls + '" data-dim="' + i + '" tabindex="0" aria-pressed="' + (state.dimmed[i] ? "true" : "false") + '" aria-label="' + (state.dimmed[i] ? "Restore" : "Dim") + " " + esc(p.name) + '\'s statement">' +
             '<span class="pol ' + polCls + '">' + polText + "</span>" +
@@ -430,7 +435,12 @@
     var p = puzzlePeople()[i];
     var quoteHtml = "";
     if (state.visible[i] && state.puzzle.clues[i] && !state.puzzle.clues[i].aside) {
-      quoteHtml = '<p class="verdict-quote">“' + esc(state.puzzle.clues[i].text) + "”</p>";
+      var vc = state.puzzle.clues[i];
+      if (vc.extra) {
+        quoteHtml = '<p class="verdict-quote">“' + esc(vc.text) + '”<br>“' + esc(vc.extra.text) + "”</p>";
+      } else {
+        quoteHtml = '<p class="verdict-quote">“' + esc(vc.text) + "”</p>";
+      }
     }
     verdictEl.innerHTML =
       '<h2 id="verdict-title">' + esc(p.name) + "</h2>" +

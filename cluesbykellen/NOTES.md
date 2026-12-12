@@ -8,12 +8,6 @@ Running list of future features and mechanics to explore.
   - **Disagreement → XOR mechanic**: Contradictory career claims from two speakers force at least one to be a criminal; direct negation pairs (*"X is a medic"* vs. *"X is not a medic"*) force an exact **XOR** (one innocent, one criminal) even before X's career is known!
   - **UI question to decide**: Whether players also mark/tag careers (career pencil tags or a career verdict step) or keep Innocent/Criminal as the only required verdict while hidden careers act as intermediate deductions.
   - **Solver note**: Current exact solver enumerates $2^{16} = 65{,}536$ role bitmasks. Adding unknown careers will either keep unknown-career count small (e.g. 2–4 suspects with 2–3 candidate jobs each) or switch to a tiny JS SAT/backtracking solver.
-- **Multiple statements per person**:
-  - A suspect can hold 2+ statements (either opened together or staggered across the puzzle), all bound to the same truth/lie polarity—disproving *either* statement proves the speaker is a criminal and immediately flips their *other* statement into a guaranteed lie (especially spicy when the two statements touch totally different parts of the board).
-- **Conditional (`If P, then Q`) clues**:
-  - E.g. *"If Drew is a criminal, then row 4 has at least 2 criminals."* Negating `P → Q` yields **`P AND (not Q)`**, so proving a speaker lied proves *both* halves at once. Fits directly into `holds()`.
-- **Unattributed / overheard notes** (Sunday twist):
-  - A note pinned to a row or column (*"Someone in row 2 said: 'Column C has an even number of criminals.'"*). If false, row 2 has at least one criminal; if row 2 is all innocent, it must be true. Still fits cleanly in the $2^{16}$ bitmask solver.
 - **Triggered / "overheard" mid-game pops**:
   - Clearing person A explicitly unlocks *unmarked* person B's statement (*"Avery overheard Noah say: …"*) instead of popping purely on solve count.
 

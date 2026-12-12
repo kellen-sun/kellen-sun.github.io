@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 6;
+  var VERSION = 7;
   var NAMES = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
@@ -213,6 +213,10 @@
         return countBits(m & clue.mask) > countBits(m & clue.mask2);
       case "jsame":
         return countBits(m & clue.mask) === countBits(m & clue.mask2);
+      case "cond":
+        return (((m >>> clue.a) & 1) !== (clue.negA ? 0 : 1)) || holds(clue.q, m);
+      case "relay":
+        return (((m >>> clue.a) & 1) === 0) === holds(clue.q, m);
       case "never":
         return false;
       case "always":
@@ -823,6 +827,165 @@
       }
     }
 
+    // Conditional clues: "If P, then Q." (negation proves P AND not Q!)
+    var condQs = [];
+    for (r = 0; r < SIDE; r++) {
+      condQs.push({
+        q: { kind: "rge", a: r, k: 1, sig: "rge:" + r + ":1" },
+        scope: ROW_MASK[r],
+        phrase: "row " + (r + 1) + " has a criminal."
+      });
+    }
+    for (c = 0; c < SIDE; c++) {
+      condQs.push({
+        q: { kind: "cge", a: c, k: 1, sig: "cge:" + c + ":1" },
+        scope: COL_MASK[c],
+        phrase: "column " + COLS[c] + " has a criminal."
+      });
+    }
+    condQs.push({
+      q: { kind: "corner", k: 0, sig: "corner:0" },
+      scope: CORNER_MASK,
+      phrase: "every corner is innocent."
+    });
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      condQs.push({
+        q: { kind: "job", job: job, k: 0, mask: mask, size: cnt, sig: "job:" + job + ":0" },
+        scope: mask,
+        phrase: (cnt === 2 ? "both " + plural + " are innocent." : "every " + job + " is innocent.")
+      });
+      condQs.push({
+        q: { kind: "jobge", job: job, k: 1, mask: mask, size: cnt, sig: "jobge:" + job + ":1" },
+        scope: mask,
+        phrase: "there is a criminal " + job + "."
+      });
+    }
+
+    for (a = 0; a < N; a++) {
+      for (var negA = 0; negA <= 1; negA++) {
+        var prem = "If " + names[a] + (negA ? " is innocent, " : " is a criminal, ");
+        for (b = 0; b < N; b++) {
+          if (b === a) continue;
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: { kind: "bit", a: b, k: negA ? 0 : 1, sig: "bit:" + b + ":" + (negA ? 0 : 1) },
+            sig: "cond:" + a + ":" + negA + ":bit:" + b + ":" + (negA ? 0 : 1),
+            text: prem + "so is " + names[b] + "."
+          });
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: { kind: "bit", a: b, k: negA ? 1 : 0, sig: "bit:" + b + ":" + (negA ? 1 : 0) },
+            sig: "cond:" + a + ":" + negA + ":bit:" + b + ":" + (negA ? 1 : 0),
+            text: prem + names[b] + (negA ? " is a criminal." : " is innocent.")
+          });
+        }
+        for (var qi = 0; qi < condQs.length; qi++) {
+          if (condQs[qi].scope & (1 << a)) continue;
+          add({
+            family: "cond",
+            kind: "cond",
+            a: a,
+            negA: negA,
+            q: condQs[qi].q,
+            sig: "cond:" + a + ":" + negA + ":" + condQs[qi].q.sig,
+            text: prem + condQs[qi].phrase
+          });
+        }
+      }
+    }
+
+    // Relayed / overheard clues: "<Name> would say <Q>." (true iff Name's alignment matches Q)
+    var relayQs = [];
+    for (r = 0; r < SIDE; r++) {
+      relayQs.push({
+        q: { kind: "req", a: r, k: 0, sig: "req:" + r + ":0" },
+        phrase: "everyone in row " + (r + 1) + " is innocent."
+      });
+      relayQs.push({
+        q: { kind: "req", a: r, k: 1, sig: "req:" + r + ":1" },
+        phrase: "row " + (r + 1) + " has exactly 1 criminal."
+      });
+      relayQs.push({
+        q: { kind: "req", a: r, k: 2, sig: "req:" + r + ":2" },
+        phrase: "row " + (r + 1) + " has exactly 2 criminals."
+      });
+    }
+    for (c = 0; c < SIDE; c++) {
+      relayQs.push({
+        q: { kind: "ceq", a: c, k: 1, sig: "ceq:" + c + ":1" },
+        phrase: "column " + COLS[c] + " has exactly 1 criminal."
+      });
+      relayQs.push({
+        q: { kind: "ceq", a: c, k: 2, sig: "ceq:" + c + ":2" },
+        phrase: "column " + COLS[c] + " has exactly 2 criminals."
+      });
+    }
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      relayQs.push({
+        q: { kind: "job", job: job, k: 0, mask: mask, size: cnt, sig: "job:" + job + ":0" },
+        phrase: cnt === 2 ? "both " + plural + " are innocent." : "every " + job + " is innocent."
+      });
+      relayQs.push({
+        q: { kind: "job", job: job, k: cnt, mask: mask, size: cnt, sig: "job:" + job + ":" + cnt },
+        phrase: cnt === 2 ? "both " + plural + " are criminals." : "every " + job + " is a criminal."
+      });
+    }
+    relayQs.push({
+      q: { kind: "center", k: 2, mask: CENTER_MASK, size: 4, sig: "center:2" },
+      phrase: "center 4 has exactly 2 criminals."
+    });
+    relayQs.push({
+      q: { kind: "corner", k: 2, sig: "corner:2" },
+      phrase: "corners have exactly 2 criminals."
+    });
+
+    for (a = 0; a < N; a++) {
+      var rPrefix = names[a] + " would say ";
+      for (b = 0; b < N; b++) {
+        if (b === a) continue;
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: { kind: "bit", a: b, k: 1, sig: "bit:" + b + ":1" },
+          sig: "relay:" + a + ":bit:" + b + ":1",
+          text: rPrefix + names[b] + " is a criminal."
+        });
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: { kind: "bit", a: b, k: 0, sig: "bit:" + b + ":0" },
+          sig: "relay:" + a + ":bit:" + b + ":0",
+          text: rPrefix + names[b] + " is innocent."
+        });
+      }
+      for (var rqi = 0; rqi < relayQs.length; rqi++) {
+        add({
+          family: "relay",
+          kind: "relay",
+          a: a,
+          q: relayQs[rqi].q,
+          sig: "relay:" + a + ":" + relayQs[rqi].q.sig,
+          text: rPrefix + relayQs[rqi].phrase
+        });
+      }
+    }
+
     return list;
   }
 
@@ -846,6 +1009,12 @@
     return { ones: ones, zeros: zeros, known: (ones | zeros) & 0xffff };
   }
 
+  function clueMatches(clue, m, want) {
+    if (holds(clue, m) !== want) return false;
+    if (clue.extra && holds(clue.extra, m) !== want) return false;
+    return true;
+  }
+
   function applyType(possible, person, type, clue) {
     var bit = type === "criminal" ? 1 : 0;
     var flag = 1 << person;
@@ -857,7 +1026,7 @@
       if (bit === 1) {
         if ((m & flag) === 0) continue;
       } else if (m & flag) continue;
-      if (checkClue && holds(clue, m) !== (bit === 0)) continue;
+      if (checkClue && !clueMatches(clue, m, bit === 0)) continue;
       next.push(m);
     }
     return next;
@@ -917,7 +1086,7 @@
     for (i = 0; i < possible.length; i++) {
       m = possible[i];
       innocent = ((m >>> person) & 1) === 0;
-      if (holds(clue, m) === innocent) next.push(m);
+      if (clueMatches(clue, m, innocent)) next.push(m);
     }
     return next;
   }
@@ -1020,7 +1189,7 @@
       for (g = 0; g < all.length; g++) {
         clue = all[g];
         if ((clue.family === "identity" || clue.family === "ortho") && !allowDirect) continue;
-        if (clue.family === "identity" && clue.a === p) continue;
+        if ((clue.family === "identity" || clue.family === "cond" || clue.family === "relay") && clue.a === p) continue;
         if (clue.kind === "orth" && ORTHO[clue.a][clue.b] === p) continue;
         if (holds(clue, solution) !== innocent) continue;
         fam = clue.family;
@@ -1036,7 +1205,7 @@
         copy = groups[fam].slice();
         shuffle(copy, rng);
         take = fam === "pair" ? 5
-          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" || fam === "spatial" || fam === "jobcmp" || fam === "jobgeo" ? 4
+          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" || fam === "spatial" || fam === "jobcmp" || fam === "jobgeo" || fam === "cond" || fam === "relay" ? 4
           : fam === "job" || fam === "corner" || fam === "total" ? 3
           : fam === "pair_direct" ? 1
           : 2;
@@ -1205,7 +1374,7 @@
           else if (allowSetup) score -= 50;
         }
         if (((solution >>> person) & 1) === 1) score += 18;
-        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner" || clue.family === "spatial" || clue.family === "jobcmp" || clue.family === "jobgeo") score += 16;
+        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner" || clue.family === "spatial" || clue.family === "jobcmp" || clue.family === "jobgeo" || clue.family === "cond" || clue.family === "relay") score += 16;
         if (!best || score > best.score) {
           best = { person: person, clue: clue, possible: next, gain: gain, selfForced: selfForced, score: score };
         }
@@ -1221,6 +1390,7 @@
 
   function isBluntClue(clue, innocent) {
     if (clue.family === "identity" || clue.family === "ortho") return true;
+    if (clue.kind === "cond") return !innocent && clue.q && clue.q.kind === "bit";
     if (!innocent) return false;
     if (clue.kind === "bothc" || clue.kind === "bothi" || clue.kind === "nn" || clue.kind === "na") return true;
     if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner" || clue.kind === "center" || clue.kind === "diag") && (clue.k === 0 || clue.k === 4)) return true;
@@ -1288,7 +1458,7 @@
             }
           }
           if (blunt) score -= multiPref ? 45 : 20;
-          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect" || cand.family === "spatial" || cand.family === "jobcmp" || cand.family === "jobgeo") score += 16;
+          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect" || cand.family === "spatial" || cand.family === "jobcmp" || cand.family === "jobgeo" || cand.family === "cond" || cand.family === "relay") score += 16;
           else if (cand.kind === "one" || cand.kind === "same" || cand.family === "job") score += 10;
           if (!best || score > best.score) best = { clue: cand, next: next, nk: nk, score: score };
         }
@@ -1323,6 +1493,46 @@
     pops.push({ after: solvedCount, person: pop.person });
   }
 
+  function tryAttachDouble(rng, person, primary, banks, possible, used, maxKnown) {
+    if (!primary || primary.aside || primary.extra) return null;
+    if (primary.text.length > 38) return null;
+    if (primary.family === "cond" || primary.family === "relay") return null;
+    var beforeMask = knownSplit(possible).known;
+    if (beforeMask & (1 << person)) return null;
+    var bank = banks[person].slice();
+    shuffle(bank, rng);
+    for (var ci = 0; ci < bank.length && ci < 12; ci++) {
+      var cand = bank[ci];
+      if (used[cand.sig] || used[cand.text]) continue;
+      if (cand.family === primary.family) continue;
+      if (cand.family === "identity" || cand.family === "ortho" || cand.family === "cond" || cand.family === "relay") continue;
+      if (cand.text.length > 38 || primary.text.length + cand.text.length > 68) continue;
+      var combo = {
+        aside: false,
+        family: primary.family,
+        kind: primary.kind,
+        a: primary.a,
+        b: primary.b,
+        k: primary.k,
+        job: primary.job,
+        mask: primary.mask,
+        mask2: primary.mask2,
+        size: primary.size,
+        sig: primary.sig,
+        text: primary.text,
+        extra: cand
+      };
+      var next = applyBiconditional(possible, person, cand);
+      if (!next.length) continue;
+      if (next.length >= possible.length * 0.78) continue;
+      var nextMask = knownSplit(next).known;
+      if (nextMask & (1 << person)) continue;
+      if (countBits(nextMask) > maxKnown) continue;
+      return { clue: combo, extra: cand, possible: next };
+    }
+    return null;
+  }
+
   function tryOnce(rng, plan, allClues) {
     var solution = 0;
     var idx = [];
@@ -1348,6 +1558,24 @@
     }
 
     var possible = opening.possible;
+    var hasDouble = false;
+    // Rarely (max 1 per puzzle), give one unverified opener two coupled statements
+    if (rng() < 0.30) {
+      var fpOrder = faceUp.slice();
+      shuffle(fpOrder, rng);
+      for (i = 0; i < fpOrder.length; i++) {
+        var dbl = tryAttachDouble(rng, fpOrder[i], clues[fpOrder[i]], banks, possible, used, (plan.maxOpen || 4) + 1);
+        if (dbl) {
+          clues[fpOrder[i]] = dbl.clue;
+          used[dbl.extra.sig] = 1;
+          used[dbl.extra.text] = 1;
+          possible = dbl.possible;
+          hasDouble = true;
+          break;
+        }
+      }
+    }
+
     var solved = {};
     var solvedCount = 0;
     var visible = {};
@@ -1374,6 +1602,16 @@
           commitPop(twist, clues, used, visible, pops, solvedCount);
           lastPopAt = solvedCount;
           possible = twist.possible;
+          if (!hasDouble && rng() < 0.35) {
+            var popDbl = tryAttachDouble(rng, twist.person, clues[twist.person], banks, possible, used, knownNow + 3);
+            if (popDbl) {
+              clues[twist.person] = popDbl.clue;
+              used[popDbl.extra.sig] = 1;
+              used[popDbl.extra.text] = 1;
+              possible = popDbl.possible;
+              hasDouble = true;
+            }
+          }
           waves++;
           continue;
         }
@@ -1560,6 +1798,28 @@
     return 0;
   }
 
+  function cloneClue(c) {
+    if (!c) return c;
+    var out = {
+      aside: !!c.aside,
+      family: c.family,
+      kind: c.kind,
+      a: c.a,
+      b: c.b,
+      k: c.k,
+      job: c.job,
+      mask: c.mask,
+      mask2: c.mask2,
+      size: c.size,
+      sig: c.sig,
+      text: c.text
+    };
+    if (c.negA != null) out.negA = c.negA;
+    if (c.q) out.q = cloneClue(c.q);
+    if (c.extra) out.extra = cloneClue(c.extra);
+    return out;
+  }
+
   function packagePuzzle(built, seed, cast, meta, opts, preDiff) {
     var puzzle = {
       version: VERSION,
@@ -1576,22 +1836,7 @@
       pops: built.puzzle.pops.map(function (pop) {
         return { after: pop.after, person: pop.person };
       }),
-      clues: built.puzzle.clues.map(function (c) {
-        return {
-          aside: !!c.aside,
-          family: c.family,
-          kind: c.kind,
-          a: c.a,
-          b: c.b,
-          k: c.k,
-          job: c.job,
-          mask: c.mask,
-          mask2: c.mask2,
-          size: c.size,
-          sig: c.sig,
-          text: c.text
-        };
-      })
+      clues: built.puzzle.clues.map(cloneClue)
     };
     var diff = preDiff || analyzeDifficulty(puzzle, built.solution);
     puzzle.difficulty = { score: diff.score, logD: diff.logD, tier: diff.tier };
@@ -1746,23 +1991,28 @@
 
   function clueTargets(clue) {
     if (!clue || clue.aside) return 0;
+    var base = 0;
     switch (clue.kind) {
       case "req":
       case "rge":
       case "rev":
       case "rconn":
-        return ROW_MASK[clue.a] || 0;
+        base = ROW_MASK[clue.a] || 0;
+        break;
       case "ceq":
       case "cge":
       case "cev":
       case "cconn":
-        return COL_MASK[clue.a] || 0;
+        base = COL_MASK[clue.a] || 0;
+        break;
       case "rgt":
       case "rsame":
-        return (ROW_MASK[clue.a] || 0) | (ROW_MASK[clue.b] || 0);
+        base = (ROW_MASK[clue.a] || 0) | (ROW_MASK[clue.b] || 0);
+        break;
       case "cgt":
       case "csame":
-        return (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
+        base = (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
+        break;
       case "bit":
       case "neq":
       case "nev":
@@ -1770,12 +2020,14 @@
       case "na":
       case "orth":
       case "jnb":
-        return 1 << clue.a;
+        base = 1 << clue.a;
+        break;
       case "bothc":
       case "bothi":
       case "one":
       case "same":
-        return (1 << clue.a) | (1 << clue.b);
+        base = (1 << clue.a) | (1 << clue.b);
+        break;
       case "job":
       case "jobge":
       case "jobev":
@@ -1786,48 +2038,77 @@
       case "diag":
       case "diagev":
       case "betw":
-        return clue.mask != null ? clue.mask : (JOB_MASK[clue.job] || 0);
+        base = clue.mask != null ? clue.mask : (JOB_MASK[clue.job] || 0);
+        break;
       case "jgt":
       case "jsame":
-        return (clue.mask || 0) | (clue.mask2 || 0);
+        base = (clue.mask || 0) | (clue.mask2 || 0);
+        break;
       case "corner":
-        return CORNER_MASK;
+        base = CORNER_MASK;
+        break;
+      case "cond":
+      case "relay":
+        base = (1 << clue.a) | clueTargets(clue.q);
+        break;
       default:
-        return 0;
+        base = 0;
     }
+    if (clue.extra) base |= clueTargets(clue.extra);
+    return base;
   }
 
   // Full bitmask of people whose roles a clue constrains (unlike clueTargets, which only highlights a named person for neighbor/ortho clues).
   function clueScopeMask(clue) {
     if (!clue || clue.aside) return 0;
+    var base = 0;
     switch (clue.kind) {
       case "neq":
       case "nev":
       case "nn":
       case "na":
-        return NB_MASK[clue.a] || 0;
+        base = NB_MASK[clue.a] || 0;
+        break;
       case "jnb":
-        return clue.mask || 0;
+        base = clue.mask || 0;
+        break;
       case "orth":
-        return ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+        base = ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+        break;
       case "tot":
-        return 0xffff;
+        base = 0xffff;
+        break;
+      case "cond":
+      case "relay":
+        base = (1 << clue.a) | clueScopeMask(clue.q);
+        break;
       default:
-        return clueTargets(clue);
+        base = clueTargets(clue);
     }
+    if (clue.extra) base |= clueScopeMask(clue.extra);
+    return base;
   }
 
-  function clueWeight(clue, openMask) {
+  function singleClueWeight(clue, openMask) {
     if (!clue || clue.aside) return 1;
-    var unk = countBits(clueScopeMask(clue) & openMask);
+    var unk = countBits(clueScopeMask({ kind: clue.kind, a: clue.a, b: clue.b, job: clue.job, mask: clue.mask, mask2: clue.mask2, q: clue.q }) & openMask);
     // Larger active-unknown scope (e.g. an open column, job, or 8-neighbor ring) takes more mental tracking
     var scope = 1 + 0.14 * Math.log(1 + unk);
     var kindMul = 1.0;
-    if (clue.kind === "rconn" || clue.kind === "cconn") kindMul = 1.25;
+    if (clue.kind === "relay") kindMul = 1.3;
+    else if (clue.kind === "cond") kindMul = 1.25;
+    else if (clue.kind === "rconn" || clue.kind === "cconn") kindMul = 1.25;
     else if (clue.kind === "rgt" || clue.kind === "rsame" || clue.kind === "cgt" || clue.kind === "csame" || clue.kind === "jgt" || clue.kind === "jsame") kindMul = 1.2;
     else if (clue.kind === "rev" || clue.kind === "cev" || clue.kind === "nev" || clue.kind === "centev" || clue.kind === "diagev" || clue.kind === "jobev") kindMul = 1.15;
     else if (clue.kind === "tot") kindMul = 1.2;
     return scope * kindMul;
+  }
+
+  function clueWeight(clue, openMask) {
+    if (!clue || clue.aside) return 1;
+    var w = singleClueWeight(clue, openMask);
+    if (clue.extra) w += 0.45 * singleClueWeight(clue.extra, openMask);
+    return w;
   }
 
   function analyzeDifficulty(puzzle, solution) {
