@@ -8,12 +8,15 @@
   var statsEl = document.getElementById("stats");
   var boardEl = document.getElementById("board");
   var actionEl = document.getElementById("action");
+  var verdictEl = document.getElementById("verdict");
   var winEl = document.getElementById("win");
   var daysEl = document.getElementById("days");
   var helpEl = document.getElementById("help");
   var noteText = "";
+  var verdictErr = "";
   var resetArmed = false;
   var resetTimer = 0;
+  var jobClickTimer = 0;
   var lastMissAt = 0;
   var lastMissKey = "";
   var lastJobClick = { job: "", at: 0 };
@@ -314,7 +317,6 @@
         if (!state.marks[i] && state.visible[i]) cls += " faceup";
         if (!state.marks[i] && state.lastPopped === i) cls += " popped";
         if (state.hlJob && p.job === state.hlJob) cls += " hl-job";
-        if (state.selected === i) cls += " selected";
         if (state.nudgeTarget === i && state.nudgeLevel >= 2 && !state.marks[i]) cls += " nudged";
         tag = "";
         if (state.marks[i] === "innocent") tag = "Innocent";
@@ -368,16 +370,54 @@
   }
 
   function renderAction() {
-    var i = state.selected;
-    var html = '<p class="note" id="note" aria-live="polite">' + esc(noteText) + "</p>";
-    if (i != null && !state.marks[i]) {
-      html += '<p class="prompt">Mark ' + esc(Clues.NAMES[i]) + "</p>";
-      html += '<div class="choices">' +
-        '<button type="button" class="choice inn" data-mark="innocent">Innocent</button>' +
-        '<button type="button" class="choice crim" data-mark="criminal">Criminal</button>' +
-        "</div>";
+    actionEl.innerHTML = '<p class="note" id="note" aria-live="polite">' + esc(noteText) + "</p>";
+  }
+
+  function renderVerdict() {
+    if (!verdictEl) return;
+    var i = state ? state.selected : null;
+    if (i == null || state.marks[i] || state.won) {
+      if (verdictEl.open && verdictEl.close) verdictEl.close();
+      verdictEl.innerHTML = "";
+      return;
     }
-    actionEl.innerHTML = html;
+    var p = Clues.PEOPLE[i];
+    var quoteHtml = "";
+    if (state.visible[i] && state.puzzle.clues[i] && !state.puzzle.clues[i].aside) {
+      quoteHtml = '<p class="verdict-quote">“' + esc(state.puzzle.clues[i].text) + "”</p>";
+    }
+    verdictEl.innerHTML =
+      '<h2 id="verdict-title">' + esc(p.name) + "</h2>" +
+      '<p class="verdict-meta">' + esc(p.job + " · " + Clues.COLS[p.col] + (p.row + 1)) + "</p>" +
+      quoteHtml +
+      '<div class="choices">' +
+      '<button type="button" class="choice inn" data-mark="innocent">Innocent</button>' +
+      '<button type="button" class="choice crim" data-mark="criminal">Criminal</button>' +
+      "</div>" +
+      '<p class="verdict-err" aria-live="polite">' + esc(verdictErr) + "</p>" +
+      '<button type="button" class="close" id="verdict-close">Cancel</button>';
+  }
+
+  function openVerdict(i) {
+    if (!state || i < 0 || i >= N || state.marks[i] || state.won) return;
+    lastNav = i;
+    state.selected = i;
+    verdictErr = "";
+    if (state.lastPopped === i) {
+      state.lastPopped = null;
+      renderBoard();
+    }
+    disarmReset();
+    renderVerdict();
+    if (verdictEl && !verdictEl.open && verdictEl.showModal) {
+      try { verdictEl.showModal(); } catch (e) { }
+    }
+  }
+
+  function closeVerdict() {
+    verdictErr = "";
+    if (state) state.selected = null;
+    if (verdictEl && verdictEl.open && verdictEl.close) verdictEl.close();
   }
 
   function resultBits() {
@@ -483,6 +523,7 @@
     statsEl.textContent = statsText();
     renderBoard();
     renderAction();
+    renderVerdict();
     renderWin();
     renderDays();
     var nudgeBtn = document.getElementById("nudge-btn");
@@ -491,17 +532,16 @@
     if (clearTagsBtn) clearTagsBtn.hidden = !hasAnyPins();
   }
 
-  function select(i) {
+  function focusCard(i) {
     if (i < 0 || i >= N) return;
     lastNav = i;
-    state.selected = i;
     if (state.lastPopped === i) state.lastPopped = null;
     disarmReset();
-    render();
-    var head = boardEl.querySelector('.head[data-i="' + i + '"]');
+    var head = boardEl.querySelector ? boardEl.querySelector('.head[data-i="' + i + '"]') : null;
     if (head && head.focus) {
       try { head.focus({ preventScroll: true }); } catch (e) { head.focus(); }
     }
+    flashCard(i);
   }
 
   function flashCard(i) {
@@ -623,15 +663,18 @@
       begin();
       state.mistakes++;
       state.cellMistakes[i] = (state.cellMistakes[i] || 0) + 1;
-      setNote("Not proved yet. That is mistake " + state.mistakes + ". A refusal is not a verdict.");
+      verdictErr = "Not proved yet. That is mistake " + state.mistakes + ". A refusal is not a verdict.";
+      setNote(verdictErr);
       save();
       render();
-      actionEl.classList.remove("shake");
-      void actionEl.offsetWidth;
-      actionEl.classList.add("shake");
+      var shakeEl = verdictEl && verdictEl.open ? verdictEl : actionEl;
+      shakeEl.classList.remove("shake");
+      void shakeEl.offsetWidth;
+      shakeEl.classList.add("shake");
       return;
     }
     begin();
+    verdictErr = "";
     var already = !!state.visible[i];
     var clue = state.puzzle.clues[i];
     state.marks[i] = type;
@@ -641,6 +684,7 @@
     state.lastPopped = null;
     state.selected = null;
     lastNav = i;
+    if (verdictEl && verdictEl.open && verdictEl.close) verdictEl.close();
     state.possible = Clues.applyMark(state.possible, i, type, clue, already);
     if (state.nudgeTarget === i || (state.nudgeClues && state.nudgeClues.length)) {
       state.nudgeTarget = null;
@@ -712,29 +756,32 @@
     var n;
     for (n = 0; n < options.length; n++) if (options[n].i === state.nudgeTarget) current = options[n];
     if (current && state.nudgeLevel >= 3) {
-      state.selected = current.i;
+      lastNav = current.i;
       setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
       render();
+      flashCard(current.i);
       return;
     }
     if (current && state.nudgeLevel === 2) {
       state.nudgeLevel = 3;
       state.nudges++;
       state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 3);
-      state.selected = current.i;
+      lastNav = current.i;
       setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
       save();
       render();
+      flashCard(current.i);
       return;
     }
     if (current && state.nudgeLevel === 1) {
       state.nudgeLevel = 2;
       state.nudges++;
       state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 2);
-      state.selected = current.i;
+      lastNav = current.i;
       setNote("Those statements settle " + Clues.NAMES[current.i] + ".");
       save();
       render();
+      flashCard(current.i);
       return;
     }
     // Tier 1: pick the settled target with the smallest minimal clue subset and highlight those clues
@@ -828,30 +875,32 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+    if (verdictEl && verdictEl.open) {
+      if (e.key === "i" || e.key === "I") { e.preventDefault(); mark("innocent"); }
+      else if (e.key === "c" || e.key === "C") { e.preventDefault(); mark("criminal"); }
+      return;
+    }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
-      var base = state.selected == null ? lastNav : state.selected;
-      var col = base % 4;
-      var row = (base / 4) | 0;
-      if (state.selected != null) {
-        if (e.key === "ArrowLeft") col = (col + 3) % 4;
-        if (e.key === "ArrowRight") col = (col + 1) % 4;
-        if (e.key === "ArrowUp") row = (row + 3) % 4;
-        if (e.key === "ArrowDown") row = (row + 1) % 4;
-      }
-      select(row * 4 + col);
+      var col = lastNav % 4;
+      var row = (lastNav / 4) | 0;
+      if (e.key === "ArrowLeft") col = (col + 3) % 4;
+      if (e.key === "ArrowRight") col = (col + 1) % 4;
+      if (e.key === "ArrowUp") row = (row + 3) % 4;
+      if (e.key === "ArrowDown") row = (row + 1) % 4;
+      focusCard(row * 4 + col);
       return;
     }
     if (e.key === "i" || e.key === "I") {
-      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); mark("innocent"); }
+      if (!state.marks[lastNav]) { e.preventDefault(); state.selected = lastNav; mark("innocent"); }
       return;
     }
     if (e.key === "c" || e.key === "C") {
-      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); mark("criminal"); }
+      if (!state.marks[lastNav]) { e.preventDefault(); state.selected = lastNav; mark("criminal"); }
       return;
     }
     if (e.key === "t" || e.key === "T") {
-      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); cyclePin(state.selected, e.shiftKey ? 1 : 0); }
+      if (!state.marks[lastNav]) { e.preventDefault(); cyclePin(lastNav, e.shiftKey ? 1 : 0); }
       return;
     }
     if (e.key === "Escape") {
@@ -978,29 +1027,36 @@
       return;
     }
     var jobEl = e.target.closest(".job");
+    var head = e.target.closest(".head") || e.target.closest(".card");
+    if (!head) return;
+    var idx = Number(head.dataset.i);
     if (jobEl && jobEl.dataset.job) {
       var now = Date.now();
       if (lastJobClick.job === jobEl.dataset.job && now - lastJobClick.at < 420) {
+        if (jobClickTimer) { clearTimeout(jobClickTimer); jobClickTimer = 0; }
         lastJobClick = { job: "", at: 0 };
         toggleJob(jobEl.dataset.job);
         return;
       }
       lastJobClick = { job: jobEl.dataset.job, at: now };
-    } else {
-      lastJobClick = { job: "", at: 0 };
-    }
-    var head = e.target.closest(".head") || e.target.closest(".card");
-    if (!head) return;
-    var idx = Number(head.dataset.i);
-    if (state.marks[idx]) {
-      if (state.selected != null) {
-        state.selected = null;
-        render();
+      if (!state.marks[idx]) {
+        if (jobClickTimer) clearTimeout(jobClickTimer);
+        jobClickTimer = setTimeout(function () {
+          jobClickTimer = 0;
+          openVerdict(idx);
+        }, 220);
+        return;
       }
       flashCard(idx);
       return;
     }
-    select(idx);
+    lastJobClick = { job: "", at: 0 };
+    if (jobClickTimer) { clearTimeout(jobClickTimer); jobClickTimer = 0; }
+    if (state.marks[idx]) {
+      flashCard(idx);
+      return;
+    }
+    openVerdict(idx);
   });
 
   boardEl.addEventListener("contextmenu", function (e) {
@@ -1053,6 +1109,21 @@
     var choice = e.target.closest("[data-mark]");
     if (choice) mark(choice.dataset.mark);
   });
+
+  if (verdictEl) {
+    verdictEl.addEventListener("click", function (e) {
+      if (e.target === verdictEl || (e.target && e.target.id === "verdict-close")) {
+        closeVerdict();
+        return;
+      }
+      var choice = e.target.closest ? e.target.closest("[data-mark]") : null;
+      if (choice) mark(choice.dataset.mark);
+    });
+    verdictEl.addEventListener("close", function () {
+      verdictErr = "";
+      if (state) state.selected = null;
+    });
+  }
 
   winEl.addEventListener("click", function (e) {
     if (e.target === winEl || (e.target && e.target.id === "win-close")) {
