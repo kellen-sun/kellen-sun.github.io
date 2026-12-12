@@ -382,7 +382,7 @@
     ];
   }
 
-  function shareText() {
+  function shareGridRows() {
     var rows = [];
     var r, c, i, line;
     for (r = 0; r < 4; r++) {
@@ -395,6 +395,11 @@
       }
       rows.push(line);
     }
+    return rows;
+  }
+
+  function shareText() {
+    var rows = shareGridRows();
     var url = "https://kellensun.com/cluesbykellen/";
     if (state.puzzle.ymd !== Clues.todayYmd()) url += "?d=" + state.puzzle.ymd;
     return [
@@ -407,16 +412,30 @@
   }
 
   function renderWin() {
+    var resultBtn = document.getElementById("result-btn");
+    if (resultBtn) resultBtn.hidden = !state.won;
     if (!state.won) {
-      winEl.hidden = true;
+      if (winEl && winEl.open && winEl.close) winEl.close();
       winEl.innerHTML = "";
       return;
     }
-    winEl.hidden = false;
     winEl.innerHTML =
-      "<h2>Settled</h2>" +
-      "<p>" + esc(resultBits().join(" · ")) + "</p>" +
-      '<button type="button" class="share" id="share">Copy result</button>';
+      '<h2 id="win-title">Settled</h2>' +
+      '<p class="win-date">' + esc(state.puzzle.label) + "</p>" +
+      '<div class="win-grid" aria-label="Result grid">' + esc(shareGridRows().join("\n")) + "</div>" +
+      '<p class="win-stats">' + esc(resultBits().join(" · ")) + "</p>" +
+      '<div class="win-actions">' +
+      '<button type="button" class="share" id="share">Copy result</button>' +
+      '<button type="button" class="close" id="win-close">Close</button>' +
+      "</div>";
+  }
+
+  function openWin() {
+    if (!state || !state.won || !winEl) return;
+    renderWin();
+    if (!winEl.open && winEl.showModal) {
+      try { winEl.showModal(); } catch (e) {}
+    }
   }
 
   function renderDays() {
@@ -613,8 +632,12 @@
     }
     save();
     render();
-    var card = boardEl.querySelector('.card[data-i="' + i + '"]');
-    if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (state.won) {
+      openWin();
+    } else {
+      var card = boardEl.querySelector('.card[data-i="' + i + '"]');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }
 
   function settledOptions() {
@@ -725,7 +748,7 @@
   }
 
   function onKey(e) {
-    if (!state || (helpEl && helpEl.open)) return;
+    if (!state || (helpEl && helpEl.open) || (winEl && winEl.open)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
@@ -797,6 +820,8 @@
     }
   }
 
+  var resultBtn = document.getElementById("result-btn");
+  if (resultBtn) resultBtn.addEventListener("click", openWin);
   document.getElementById("help-btn").addEventListener("click", openHelp);
   document.getElementById("help-close").addEventListener("click", function () { helpEl.close(); });
   helpEl.addEventListener("click", function (e) { if (e.target === helpEl) helpEl.close(); });
@@ -949,6 +974,10 @@
   });
 
   winEl.addEventListener("click", function (e) {
+    if (e.target === winEl || (e.target && e.target.id === "win-close")) {
+      if (winEl.close) winEl.close();
+      return;
+    }
     if (e.target && e.target.id === "share") copyResult();
   });
 
