@@ -6,6 +6,9 @@
   var statusEl = document.getElementById("status");
   var dateEl = document.getElementById("date");
   var statsEl = document.getElementById("stats");
+  var boardWrapEl = document.getElementById("board-wrap");
+  var startGateEl = document.getElementById("start-gate");
+  var startTitleEl = document.getElementById("start-title");
   var boardEl = document.getElementById("board");
   var actionEl = document.getElementById("action");
   var verdictEl = document.getElementById("verdict");
@@ -14,8 +17,6 @@
   var helpEl = document.getElementById("help");
   var noteText = "";
   var verdictErr = "";
-  var resetArmed = false;
-  var resetTimer = 0;
   var jobClickTimer = 0;
   var lastMissAt = 0;
   var lastMissKey = "";
@@ -392,6 +393,10 @@
   }
 
   function renderAction() {
+    if (isGated()) {
+      actionEl.innerHTML = '<p class="note" id="note" aria-live="polite"></p>';
+      return;
+    }
     actionEl.innerHTML = '<p class="note" id="note" aria-live="polite">' + esc(noteText) + "</p>";
   }
 
@@ -421,7 +426,7 @@
   }
 
   function openVerdict(i) {
-    if (!state || i < 0 || i >= N || state.marks[i] || state.won) return;
+    if (!state || isGated() || i < 0 || i >= N || state.marks[i] || state.won) return;
     lastNav = i;
     state.selected = i;
     verdictErr = "";
@@ -429,7 +434,6 @@
       state.lastPopped = null;
       renderBoard();
     }
-    disarmReset();
     renderVerdict();
     if (verdictEl && !verdictEl.open && verdictEl.showModal) {
       try { verdictEl.showModal(); } catch (e) { }
@@ -529,14 +533,60 @@
     daysEl.innerHTML = html;
   }
 
-  function hasAnyPins() {
-    if (!state || !state.pins) return false;
+  function isGated() {
+    if (!state || state.started || state.won) return false;
+    return state.puzzle.ymd === Clues.todayYmd();
+  }
+
+  function startPuzzle() {
+    if (!state || state.started || state.won) return;
+    begin();
+    save();
+    render();
+  }
+
+  function pinCounts() {
+    var top = 0;
+    var bot = 0;
+    if (!state || !state.pins) return { top: 0, bot: 0 };
     var keys = Object.keys(state.pins);
     for (var k = 0; k < keys.length; k++) {
       var pair = state.pins[keys[k]];
-      if (pair && (pair[0] || pair[1])) return true;
+      if (!pair) continue;
+      if (pair[0]) top++;
+      if (pair[1]) bot++;
     }
-    return false;
+    return { top: top, bot: bot };
+  }
+
+  function renderGate() {
+    var gated = isGated();
+    if (boardWrapEl) {
+      if (gated) boardWrapEl.classList.add("gated");
+      else boardWrapEl.classList.remove("gated");
+    }
+    if (boardEl && boardEl.setAttribute) {
+      if (gated) boardEl.setAttribute("aria-hidden", "true");
+      else if (boardEl.removeAttribute) boardEl.removeAttribute("aria-hidden");
+    }
+    if (startGateEl) startGateEl.hidden = !gated;
+    if (startTitleEl && state) startTitleEl.textContent = dateLabel(state.puzzle);
+  }
+
+  function renderTagTools() {
+    var wrap = document.getElementById("tag-tools");
+    var singleBtn = document.getElementById("clear-tags-btn");
+    var splitWrap = document.getElementById("clear-tags-split");
+    if (!wrap) return;
+    var c = pinCounts();
+    if (!c.top && !c.bot) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    var both = c.top > 0 && c.bot > 0;
+    if (singleBtn) singleBtn.hidden = both;
+    if (splitWrap) splitWrap.hidden = !both;
   }
 
   function render() {
@@ -544,21 +594,20 @@
     document.title = "Clues by Kellen — " + state.puzzle.label;
     statsEl.textContent = statsText();
     renderBoard();
+    renderGate();
     renderAction();
     renderVerdict();
     renderWin();
     renderDays();
     var nudgeBtn = document.getElementById("nudge-btn");
-    if (nudgeBtn) nudgeBtn.disabled = !!state.won;
-    var clearTagsBtn = document.getElementById("clear-tags-btn");
-    if (clearTagsBtn) clearTagsBtn.hidden = !hasAnyPins();
+    if (nudgeBtn) nudgeBtn.disabled = !!state.won || isGated();
+    renderTagTools();
   }
 
   function focusCard(i) {
     if (i < 0 || i >= N) return;
     lastNav = i;
     if (state.lastPopped === i) state.lastPopped = null;
-    disarmReset();
     var head = boardEl.querySelector ? boardEl.querySelector('.head[data-i="' + i + '"]') : null;
     if (head && head.focus) {
       try { head.focus({ preventScroll: true }); } catch (e) { head.focus(); }
@@ -648,10 +697,21 @@
     setPin(i, s, PIN_ORDER[(idx + 1) % PIN_ORDER.length]);
   }
 
-  function clearAllPins() {
+  function clearPinsSlot(slot) {
     if (!state) return;
     closePinMenu();
-    state.pins = {};
+    if (slot == null) {
+      state.pins = {};
+    } else {
+      var s = slot === 1 ? 1 : 0;
+      var keys = Object.keys(state.pins);
+      for (var k = 0; k < keys.length; k++) {
+        var pair = state.pins[keys[k]];
+        if (!pair) continue;
+        pair[s] = "";
+        if (!pair[0] && !pair[1]) delete state.pins[keys[k]];
+      }
+    }
     save();
     render();
   }
@@ -874,31 +934,6 @@
     render();
   }
 
-  function disarmReset() {
-    resetArmed = false;
-    var btn = document.getElementById("reset-btn");
-    if (btn) btn.textContent = "Clear";
-    if (resetTimer) clearTimeout(resetTimer);
-    resetTimer = 0;
-  }
-
-  function clearDay() {
-    if (!resetArmed) {
-      resetArmed = true;
-      document.getElementById("reset-btn").textContent = "Confirm clear";
-      setNote("This wipes your marks for this day.");
-      render();
-      resetTimer = setTimeout(disarmReset, 4000);
-      return;
-    }
-    disarmReset();
-    var puzzle = state.puzzle;
-    storageDel(keyFor(puzzle.ymd));
-    state = fresh(puzzle);
-    setNote(openingNote(puzzle));
-    render();
-  }
-
   function copyResult() {
     var text = shareText();
     var btn = document.getElementById("share");
@@ -928,7 +963,10 @@
   }
 
   function openHelp() {
-    if (!helpEl.open) helpEl.showModal();
+    if (!helpEl.open) {
+      pause();
+      helpEl.showModal();
+    }
   }
 
   function onKey(e) {
@@ -936,6 +974,10 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+    if (isGated()) {
+      if (e.key === "?") openHelp();
+      return;
+    }
     if (verdictEl && verdictEl.open) {
       if (e.key === "i" || e.key === "I") { e.preventDefault(); mark("innocent"); }
       else if (e.key === "c" || e.key === "C") { e.preventDefault(); mark("criminal"); }
@@ -1011,8 +1053,13 @@
     else setNote(openingNote(puzzle));
     statusEl.hidden = true;
     app.hidden = false;
+    var firstVisit = !storageGet("cluesbykellen:seen");
+    // Historical puzzles start immediately (unless Help dialog is about to open on first visit)
+    if (!state.started && !state.won && puzzle.ymd !== Clues.todayYmd() && !firstVisit) {
+      begin();
+    }
     render();
-    if (!storageGet("cluesbykellen:seen")) {
+    if (firstVisit) {
       storageSet("cluesbykellen:seen", "1");
       try { openHelp(); } catch (e) { }
     }
@@ -1020,13 +1067,28 @@
 
   var resultBtn = document.getElementById("result-btn");
   if (resultBtn) resultBtn.addEventListener("click", openWin);
+  var startBtn = document.getElementById("start-btn");
+  if (startBtn) startBtn.addEventListener("click", startPuzzle);
   var clearTagsBtn = document.getElementById("clear-tags-btn");
-  if (clearTagsBtn) clearTagsBtn.addEventListener("click", clearAllPins);
+  if (clearTagsBtn) clearTagsBtn.addEventListener("click", function () { clearPinsSlot(null); });
+  var clearTopBtn = document.getElementById("clear-top-btn");
+  if (clearTopBtn) clearTopBtn.addEventListener("click", function () { clearPinsSlot(0); });
+  var clearBotBtn = document.getElementById("clear-bot-btn");
+  if (clearBotBtn) clearBotBtn.addEventListener("click", function () { clearPinsSlot(1); });
   document.getElementById("help-btn").addEventListener("click", openHelp);
   document.getElementById("help-close").addEventListener("click", function () { helpEl.close(); });
   helpEl.addEventListener("click", function (e) { if (e.target === helpEl) helpEl.close(); });
-  document.getElementById("nudge-btn").addEventListener("click", function () { if (state) nudge(); });
-  document.getElementById("reset-btn").addEventListener("click", function () { if (state) clearDay(); });
+  helpEl.addEventListener("close", function () {
+    if (!state || state.won || document.hidden) return;
+    if (state.started) {
+      state.running = true;
+      state.runningSince = Date.now();
+    } else if (state.puzzle.ymd !== Clues.todayYmd()) {
+      begin();
+      render();
+    }
+  });
+  document.getElementById("nudge-btn").addEventListener("click", function () { if (state && !isGated()) nudge(); });
 
   boardEl.addEventListener("pointerdown", function (e) {
     var pin = e.target.closest ? e.target.closest(".pin") : null;
