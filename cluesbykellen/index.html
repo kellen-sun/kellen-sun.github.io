@@ -602,8 +602,14 @@
       font-size: 0.85rem;
     }
 
-    .days a { color: var(--muted); }
+    .days a, .credit a { color: var(--muted); }
     .days .sep { margin: 0 0.4rem; }
+
+    .credit {
+      margin: 0.3rem 0 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
 
     .status { color: var(--muted); font-style: italic; }
 
@@ -684,6 +690,7 @@
       <div class="board" id="board" aria-label="People"></div>
       <div class="action" id="action"></div>
       <p class="days" id="days"></p>
+      <p class="credit">Credit: <a href="https://cluesbysam.com/" target="_blank" rel="noopener">cluesbysam.com</a></p>
     </div>
   </div>
 
