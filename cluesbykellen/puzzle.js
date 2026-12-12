@@ -1502,19 +1502,19 @@
   // Liars, mid-game pops, and all clue types (including direct clues) vary freely on every day;
   // generation rolls candidates until a playable grid lands inside today's band.
   var DAY_BANDS = [
-    { min: 5.15, max: 6.30 }, // Sun: Diabolical
-    { min: 2.50, max: 3.70 }, // Mon: Gentle
-    { min: 3.30, max: 4.10 }, // Tue: Gentle / Moderate
-    { min: 3.75, max: 4.45 }, // Wed: Moderate
-    { min: 4.05, max: 4.70 }, // Thu: Moderate / Tough
-    { min: 4.50, max: 5.15 }, // Fri: Tough
-    { min: 4.75, max: 5.45 }  // Sat: Tough / Diabolical
+    { min: 5.00, max: 6.20 }, // Sun: Diabolical
+    { min: 2.35, max: 3.55 }, // Mon: Gentle
+    { min: 3.15, max: 3.95 }, // Tue: Gentle / Moderate
+    { min: 3.60, max: 4.30 }, // Wed: Moderate
+    { min: 3.90, max: 4.55 }, // Thu: Moderate / Tough
+    { min: 4.35, max: 5.00 }, // Fri: Tough
+    { min: 4.60, max: 5.30 }  // Sat: Tough / Diabolical
   ];
 
   function tierForLogD(logD) {
-    if (logD >= 5.15) return "Diabolical";
-    if (logD >= 4.50) return "Tough";
-    if (logD >= 3.80) return "Moderate";
+    if (logD >= 5.00) return "Diabolical";
+    if (logD >= 4.35) return "Tough";
+    if (logD >= 3.65) return "Moderate";
     return "Gentle";
   }
 
@@ -1797,10 +1797,29 @@
     }
   }
 
+  // Full bitmask of people whose roles a clue constrains (unlike clueTargets, which only highlights a named person for neighbor/ortho clues).
+  function clueScopeMask(clue) {
+    if (!clue || clue.aside) return 0;
+    switch (clue.kind) {
+      case "neq":
+      case "nev":
+      case "nn":
+      case "na":
+        return NB_MASK[clue.a] || 0;
+      case "jnb":
+        return clue.mask || 0;
+      case "orth":
+        return ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+      case "tot":
+        return 0xffff;
+      default:
+        return clueTargets(clue);
+    }
+  }
+
   function clueWeight(clue, openMask) {
     if (!clue || clue.aside) return 1;
-    var tgt = clueTargets(clue);
-    var unk = clue.kind === "tot" ? countBits(openMask) : countBits(tgt & openMask);
+    var unk = countBits(clueScopeMask(clue) & openMask);
     // Larger active-unknown scope (e.g. an open column, job, or 8-neighbor ring) takes more mental tracking
     var scope = 1 + 0.14 * Math.log(1 + unk);
     var kindMul = 1.0;
@@ -1841,10 +1860,29 @@
       }
 
       var openMask = 0;
+      var knownMask = 0;
+      var solMask = 0;
+      for (m = 0; m < N; m++) {
+        if (!marks[m]) {
+          openMask |= (1 << m);
+        } else {
+          knownMask |= (1 << m);
+          if (marks[m] === "criminal") solMask |= (1 << m);
+        }
+      }
+      // Count only still-live clues (skip asides, fully-settled scopes, and logically exhausted statements)
+      var openCount = countBits(openMask);
+      var marksOnly = openCount <= 10 ? masksForKnown(knownMask, solMask) : null;
       var avail = 0;
       for (m = 0; m < N; m++) {
-        if (!marks[m]) openMask |= (1 << m);
-        if ((marks[m] || visible[m]) && puzzle.clues[m] && !puzzle.clues[m].aside) avail++;
+        if (!marks[m] && !visible[m]) continue;
+        var oc = puzzle.clues[m];
+        if (!oc || oc.aside) continue;
+        if (marks[m]) {
+          if ((clueScopeMask(oc) & openMask) === 0) continue;
+          if (marksOnly && applyType(marksOnly, m, marks[m], oc).length === marksOnly.length) continue;
+        }
+        avail++;
       }
 
       var best = null;
@@ -1865,7 +1903,7 @@
         }
         var avgW = sub.length ? wSum / sub.length : 1;
         var search = 1 + 0.12 * Math.max(0, avail - k) * (k === 1 ? 0.35 : 1.0);
-        var eff = Math.pow(k, 1.45) * Math.pow(1.8, u) * Math.pow(1.22, lies) * avgW * search;
+        var eff = Math.pow(k, 1.45) * Math.pow(1.8, u) * Math.pow(1.08, lies) * avgW * search;
         if (!best || eff < best.eff) {
           best = { i: i, t: t, k: k, u: u, lies: lies, avail: avail, eff: eff };
         }
