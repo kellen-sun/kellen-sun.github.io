@@ -128,17 +128,106 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .tools { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .tools { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 
-    .tool, .choice, .share, .close {
+    .tool, .choice, .share, .close, .start-btn {
       background: transparent;
       border: 1px solid var(--line);
       padding: 0.22rem 0.55rem;
       border-radius: 2px;
     }
 
-    .tool:hover, .choice:hover, .share:hover, .close:hover,
+    .tool:hover, .choice:hover, .share:hover, .close:hover, .start-btn:hover,
     .card:hover { border-color: var(--fg); }
+
+    .tag-tools {
+      display: inline-block;
+      width: 7.6rem;
+    }
+    .tag-tools[hidden] { display: none; }
+    .tag-tools > .tool {
+      width: 100%;
+      text-align: center;
+    }
+
+    .split-tool {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.22rem;
+      width: 100%;
+    }
+    .split-tool[hidden] { display: none; }
+    .split-tool .tool {
+      position: relative;
+      width: 100%;
+      padding: 0.22rem 0.56rem 0.22rem 0.24rem;
+      font-size: 0.84em;
+      text-align: center;
+    }
+    .split-tool .tag-ind {
+      position: absolute;
+      right: 0.18rem;
+      width: 0.36rem;
+      height: 0.36rem;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.12s ease;
+    }
+    .split-tool .tag-ind.top { top: 0.18rem; }
+    .split-tool .tag-ind.bot { bottom: 0.18rem; }
+    .split-tool .tool:hover .tag-ind { background: var(--fg); }
+
+    .board-wrap { position: relative; }
+    .board-wrap.gated .board {
+      filter: blur(8px);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .start-gate {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: color-mix(in srgb, var(--bg) 32%, transparent);
+    }
+
+    .start-gate[hidden] { display: none; }
+
+    .start-box {
+      max-width: 19rem;
+      width: 100%;
+      border: 1px solid var(--fg);
+      background: var(--bg);
+      padding: 1.15rem 1.35rem 1.25rem;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    }
+
+    .start-title {
+      margin: 0;
+      font-size: 1.1rem;
+      font-style: italic;
+    }
+
+    .start-sub {
+      margin: 0.3rem 0 0.85rem;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .start-btn {
+      border-color: var(--fg);
+      padding: 0.38rem 1rem;
+      font-size: 0.95rem;
+    }
+
+    .start-btn:hover {
+      background: var(--fg);
+      color: var(--bg);
+    }
 
     .board {
       display: grid;
@@ -678,16 +767,30 @@
       <p class="stats" id="stats"></p>
       <div class="tools">
         <button type="button" class="tool" id="result-btn" hidden>Result</button>
-        <button type="button" class="tool" id="clear-tags-btn" hidden>Clear tags</button>
+        <span class="tag-tools" id="tag-tools" hidden>
+          <button type="button" class="tool" id="clear-tags-btn">Clear tags</button>
+          <span class="split-tool" id="clear-tags-split" hidden>
+            <button type="button" class="tool" id="clear-top-btn" title="Clear all top-right tags" aria-label="Clear top tags">Clear<span class="tag-ind top" aria-hidden="true"></span></button>
+            <button type="button" class="tool" id="clear-bot-btn" title="Clear all bottom-right tags" aria-label="Clear bottom tags">Clear<span class="tag-ind bot" aria-hidden="true"></span></button>
+          </span>
+        </span>
         <button type="button" class="tool" id="help-btn">How to play</button>
         <button type="button" class="tool" id="nudge-btn">Nudge</button>
-        <button type="button" class="tool" id="reset-btn">Clear</button>
       </div>
     </div>
 
     <p class="status" id="status">Setting today’s grid…</p>
     <div id="app" hidden>
-      <div class="board" id="board" aria-label="People"></div>
+      <div class="board-wrap" id="board-wrap">
+        <div class="board" id="board" aria-label="People"></div>
+        <div class="start-gate" id="start-gate" hidden>
+          <div class="start-box">
+            <p class="start-title" id="start-title"></p>
+            <p class="start-sub">Innocents tell the truth. Criminals lie.</p>
+            <button type="button" class="start-btn" id="start-btn">Start puzzle</button>
+          </div>
+        </div>
+      </div>
       <div class="action" id="action"></div>
       <p class="days" id="days"></p>
       <p class="credit">Credit: <a href="https://cluesbysam.com/" target="_blank" rel="noopener">cluesbysam.com</a></p>
