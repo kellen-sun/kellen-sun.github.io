@@ -16,8 +16,6 @@ Running list of future features and mechanics to explore.
   - A note pinned to a row or column (*"Someone in row 2 said: 'Column C has an even number of criminals.'"*). If false, row 2 has at least one criminal; if row 2 is all innocent, it must be true. Still fits cleanly in the $2^{16}$ bitmask solver.
 - **Triggered / "overheard" mid-game pops**:
   - Clearing person A explicitly unlocks *unmarked* person B's statement (*"Avery overheard Noah say: …"*) instead of popping purely on solve count.
-- **Difficulty calibration (refined log-scale model)**:
-  - Score each greedy-easiest step by $e_t = k_t^{1.5} \cdot 1.8^{u_t}$ (combinatorial clue search + pruned unverified branching) and aggregate excess effort + peak bottleneck on a log scale ($\ln(1 + \sum(e_t - 1) + 2 \max e_t)$), aiming for ~0.5–0.65 log stdev with right skew toward easier days.
 
 ## Speedrun, Replayability & UX Polish
 - **Unlimited Practice mode by difficulty tier**: Client-side random seed generator filtered to a chosen tier (`Gentle` / `Moderate` / `Tough` / `Diabolical`) so players can grind anytime without waiting for midnight.

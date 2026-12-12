@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 5;
+  var VERSION = 6;
   var NAMES = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
@@ -1498,28 +1498,69 @@
     return null;
   }
 
-  // Sunday has the most liars and mid-game twists. Monday is the gentlest.
-  var LIARS = [6, 2, 3, 3, 4, 5, 5];
-  var MAX_NEW = [2, 4, 4, 3, 3, 2, 2];
-  var MIN_WAVES = [5, 3, 3, 4, 4, 5, 5];
-  var POP_TARGETS = [3, 0, 1, 1, 2, 2, 2];
+  // Target log-effort bands by weekday (0=Sun .. 6=Sat), right-skewed toward easier days.
+  // Liars, mid-game pops, and all clue types (including direct clues) vary freely on every day;
+  // generation rolls candidates until a playable grid lands inside today's band.
+  var DAY_BANDS = [
+    { min: 5.15, max: 6.30 }, // Sun: Diabolical
+    { min: 2.50, max: 3.70 }, // Mon: Gentle
+    { min: 3.30, max: 4.10 }, // Tue: Gentle / Moderate
+    { min: 3.75, max: 4.45 }, // Wed: Moderate
+    { min: 4.05, max: 4.70 }, // Thu: Moderate / Tough
+    { min: 4.50, max: 5.15 }, // Fri: Tough
+    { min: 4.75, max: 5.45 }  // Sat: Tough / Diabolical
+  ];
 
-  function planForSeed(seed) {
+  function tierForLogD(logD) {
+    if (logD >= 5.15) return "Diabolical";
+    if (logD >= 4.50) return "Tough";
+    if (logD >= 3.80) return "Moderate";
+    return "Gentle";
+  }
+
+  function planForSeed(seed, opts) {
     var wd = weekdayFromSeed(seed);
+    var band = (opts && opts.band) ? opts.band : DAY_BANDS[wd];
     return {
       weekday: wd,
-      liars: LIARS[wd],
-      maxNew: MAX_NEW[wd],
-      maxOpen: wd === 1 ? 5 : 4,
-      minWaves: MIN_WAVES[wd],
-      identity: wd !== 0 && wd !== 6 && wd !== 5,
-      multi: wd !== 1,
-      pops: POP_TARGETS[wd],
-      asides: 4
+      band: { min: band.min, max: band.max }
     };
   }
 
-  function packagePuzzle(built, seed, cast, meta, opts) {
+  function sampleCandidateConfig(rng, band) {
+    var mid = (band.min + band.max) * 0.5;
+    // Free liar count (2..7) and pop count (0..3) on every day — no rigid weekday caps
+    var liars = 2 + Math.floor(rng() * 6);
+    var pops = Math.floor(rng() * 4);
+    // All clue types (including direct identity/ortho clues) allowed on every day
+    var multiProb = mid < 3.85 ? 0.30 : mid > 4.95 ? 0.85 : 0.65;
+    var multi = rng() < multiProb;
+    var maxNew = mid < 3.85
+      ? (3 + Math.floor(rng() * 3))
+      : mid > 4.95
+        ? (2 + (rng() < 0.45 ? 1 : 0))
+        : (2 + Math.floor(rng() * 3));
+    var minWaves = mid < 3.85 ? 2 : 3;
+    var maxOpen = mid < 3.85 ? 5 : 4;
+    return {
+      liars: liars,
+      maxNew: maxNew,
+      maxOpen: maxOpen,
+      minWaves: minWaves,
+      identity: true,
+      multi: multi,
+      pops: pops,
+      asides: 2 + Math.floor(rng() * 3)
+    };
+  }
+
+  function bandDistance(logD, band) {
+    if (logD < band.min) return band.min - logD;
+    if (logD > band.max) return logD - band.max;
+    return 0;
+  }
+
+  function packagePuzzle(built, seed, cast, meta, opts, preDiff) {
     var puzzle = {
       version: VERSION,
       seed: seed,
@@ -1552,8 +1593,8 @@
         };
       })
     };
-    var diff = analyzeDifficulty(puzzle, built.solution);
-    puzzle.difficulty = { score: diff.score, tier: diff.tier };
+    var diff = preDiff || analyzeDifficulty(puzzle, built.solution);
+    puzzle.difficulty = { score: diff.score, logD: diff.logD, tier: diff.tier };
     if (opts && opts.debug) {
       puzzle.solution = built.solution;
       puzzle.waves = built.waves;
@@ -1576,48 +1617,66 @@
 
   function generate(seed, opts) {
     seed = seed >>> 0;
-    var plan = planForSeed(seed);
+    var plan = planForSeed(seed, opts);
+    var band = plan.band;
     var cast = buildCast(seed);
     var allClues = buildCatalog(cast);
     var t0 = Date.now();
+    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     var attempts = 0;
-    var relax;
-    for (relax = 0; relax <= 3; relax++) {
-      var rng = mulberry32((seed + relax * 9973) >>> 0);
-      var tuned = {
-        liars: plan.liars,
-        maxNew: plan.maxNew + relax,
-        maxOpen: (plan.maxOpen || 4) + relax,
-        minWaves: Math.max(2, plan.minWaves - relax),
-        identity: plan.identity || relax >= 2,
-        multi: plan.multi && relax < 2,
-        pops: Math.max(relax >= 2 ? 1 : 0, plan.pops - (relax >= 2 ? 1 : 0)),
-        asides: Math.max(2, plan.asides - relax)
-      };
-      var a;
-      for (a = 0; a < 18; a++) {
-        attempts++;
-        var built = tryOnce(rng, tuned, allClues);
-        if (!built) continue;
-        if (!canPlay(built.puzzle, built.solution)) continue;
+    var scored = 0;
+    var best = null;
+    var maxCandidates = (opts && opts.maxCandidates) || 8;
+    var maxAttempts = maxCandidates * 4;
+
+    while (attempts < maxAttempts && scored < maxCandidates) {
+      attempts++;
+      var cfg = sampleCandidateConfig(rng, band);
+      var built = tryOnce(rng, cfg, allClues);
+      if (!built) continue;
+      if (!canPlay(built.puzzle, built.solution)) continue;
+      scored++;
+      var diff = analyzeDifficulty(built.puzzle, built.solution);
+      var dist = bandDistance(diff.logD, band);
+      if (dist === 0) {
         return packagePuzzle(built, seed, cast, {
           attempts: attempts,
-          relax: relax,
+          candidates: scored,
+          inBand: true,
+          band: band,
           ms: Date.now() - t0,
           fallback: false
-        }, opts);
+        }, opts, diff);
+      }
+      if (!best || dist < best.dist) {
+        best = { built: built, diff: diff, dist: dist };
       }
     }
-    var fb = fallback(seed, plan.liars, allClues);
-    if (!fb || !canPlay(packagePuzzle(fb, seed, cast, {}, { debug: true }), fb.solution)) {
+
+    if (best) {
+      return packagePuzzle(best.built, seed, cast, {
+        attempts: attempts,
+        candidates: scored,
+        inBand: false,
+        band: band,
+        ms: Date.now() - t0,
+        fallback: false
+      }, opts, best.diff);
+    }
+
+    var fb = fallback(seed, 3 + (seed % 3), allClues);
+    if (!fb || !canPlay(fb.puzzle, fb.solution)) {
       throw new Error("Clues by Kellen failed to build a puzzle");
     }
+    var fbDiff = analyzeDifficulty(fb.puzzle, fb.solution);
     return packagePuzzle(fb, seed, cast, {
       attempts: attempts,
-      relax: "fallback",
+      candidates: scored,
+      inBand: bandDistance(fbDiff.logD, band) === 0,
+      band: band,
       ms: Date.now() - t0,
       fallback: true
-    }, opts);
+    }, opts, fbDiff);
   }
 
   function ymdFromSeed(seed) {
@@ -1738,34 +1797,37 @@
     }
   }
 
-  function analyzeDifficulty(puzzle, solution) {
-    var all = allMasks();
-    var openPos = openingPossible(puzzle);
-    var openKnown = knownSplit(openPos).known;
-    var singleOpenKnown = 0;
-    var i, fp, solo;
-    var face = puzzle.faceUp || [];
-    for (i = 0; i < face.length; i++) {
-      fp = face[i];
-      solo = applyBiconditional(all, fp, puzzle.clues[fp]);
-      singleOpenKnown |= knownSplit(solo).known;
-    }
-    var pureMultiOpen = singleOpenKnown === 0 && openKnown !== 0;
+  function clueWeight(clue, openMask) {
+    if (!clue || clue.aside) return 1;
+    var tgt = clueTargets(clue);
+    var unk = clue.kind === "tot" ? countBits(openMask) : countBits(tgt & openMask);
+    // Larger active-unknown scope (e.g. an open column, job, or 8-neighbor ring) takes more mental tracking
+    var scope = 1 + 0.14 * Math.log(1 + unk);
+    var kindMul = 1.0;
+    if (clue.kind === "rconn" || clue.kind === "cconn") kindMul = 1.25;
+    else if (clue.kind === "rgt" || clue.kind === "rsame" || clue.kind === "cgt" || clue.kind === "csame" || clue.kind === "jgt" || clue.kind === "jsame") kindMul = 1.2;
+    else if (clue.kind === "rev" || clue.kind === "cev" || clue.kind === "nev" || clue.kind === "centev" || clue.kind === "diagev" || clue.kind === "jobev") kindMul = 1.15;
+    else if (clue.kind === "tot") kindMul = 1.2;
+    return scope * kindMul;
+  }
 
-    // Replay wave-by-wave to measure solve depth, multi-clue ratio, unverified tracing, and narrow steps
-    var possible = openPos;
+  function analyzeDifficulty(puzzle, solution) {
+    var possible = openingPossible(puzzle);
     var marks = new Array(N);
     var visible = {};
     var seenPop = {};
+    var face = puzzle.faceUp || [];
+    var i, j, m, t;
     for (i = 0; i < face.length; i++) visible[face[i]] = 1;
+
     var solved = 0;
-    var waves = 0;
-    var narrowWaves = 0;
-    var totalForced = 0;
-    var multiClueForced = 0;
-    var unverifiedSteps = 0;
-    var twistPops = 0;
     var guard = 0;
+    var sumExcess = 0;
+    var maxE = 0;
+    var peak = { k: 1, u: 0, lies: 0, avail: 0, eff: 1 };
+    var sumK = 0;
+    var multiSteps = 0;
+    var unverifiedSteps = 0;
 
     while (solved < N && ++guard <= 48) {
       var due = duePops(puzzle, marks, solved, seenPop);
@@ -1776,75 +1838,75 @@
         if (!pClue || pClue.aside) continue;
         visible[pop.person] = 1;
         possible = applyBiconditional(possible, pop.person, pClue);
-        if (!forcedType(possible, pop.person)) twistPops++;
       }
-      var forced = [];
-      for (i = 0; i < N; i++) {
-        if (!marks[i]) {
-          var t = forcedType(possible, i);
-          if (t) forced.push({ i: i, t: t });
-        }
-      }
-      if (!forced.length) break;
-      waves++;
-      if (forced.length <= 2) narrowWaves++;
-      var hasUnverified = false;
-      for (i = 0; i < N; i++) if (visible[i] && !marks[i]) hasUnverified = true;
-      if (hasUnverified) unverifiedSteps++;
 
-      // Mark entire wave and count how many newly forced cells required combining clues
-      var knownBefore = knownSplit(possible).known;
-      var marksOnly = solved >= 4 ? masksForKnown(knownBefore, solution) : null;
-      var soloFromWave = 0;
-      for (i = 0; i < forced.length; i++) {
-        var f = forced[i];
-        var already = !!visible[f.i];
-        var c = puzzle.clues[f.i];
-        marks[f.i] = f.t;
-        if (c && !c.aside) visible[f.i] = 1;
-        if (marksOnly && c && !c.aside) {
-          var sNext = applyMark(marksOnly, f.i, f.t, c, false);
-          soloFromWave |= knownSplit(sNext).known & ~knownBefore;
-        }
-        possible = applyMark(possible, f.i, f.t, c, already);
-        solved++;
+      var openMask = 0;
+      var avail = 0;
+      for (m = 0; m < N; m++) {
+        if (!marks[m]) openMask |= (1 << m);
+        if ((marks[m] || visible[m]) && puzzle.clues[m] && !puzzle.clues[m].aside) avail++;
       }
-      var newlyKnown = knownSplit(possible).known & ~knownBefore;
-      if (newlyKnown && marksOnly) {
-        for (i = 0; i < N; i++) {
-          if (newlyKnown & (1 << i)) {
-            totalForced++;
-            if (!(soloFromWave & (1 << i))) multiClueForced++;
-          }
+
+      var best = null;
+      for (i = 0; i < N; i++) {
+        if (marks[i]) continue;
+        t = forcedType(possible, i);
+        if (!t) continue;
+        var sub = hintClues(puzzle, marks, visible, i);
+        var k = Math.max(1, sub.length);
+        var u = 0;
+        var lies = 0;
+        var wSum = 0;
+        for (j = 0; j < sub.length; j++) {
+          var sp = sub[j];
+          if (!marks[sp]) u++;
+          else if (marks[sp] === "criminal") lies++;
+          wSum += clueWeight(puzzle.clues[sp], openMask);
+        }
+        var avgW = sub.length ? wSum / sub.length : 1;
+        var search = 1 + 0.12 * Math.max(0, avail - k) * (k === 1 ? 0.35 : 1.0);
+        var eff = Math.pow(k, 1.45) * Math.pow(1.8, u) * Math.pow(1.22, lies) * avgW * search;
+        if (!best || eff < best.eff) {
+          best = { i: i, t: t, k: k, u: u, lies: lies, avail: avail, eff: eff };
         }
       }
+      if (!best) break;
+
+      sumExcess += Math.max(0, best.eff - 1);
+      sumK += best.k;
+      if (best.k >= 2) multiSteps++;
+      if (best.u > 0) unverifiedSteps++;
+      if (best.eff > maxE) {
+        maxE = best.eff;
+        peak = best;
+      }
+
+      var already = !!visible[best.i];
+      var cl = puzzle.clues[best.i];
+      marks[best.i] = best.t;
+      if (cl && !cl.aside) visible[best.i] = 1;
+      possible = applyMark(possible, best.i, best.t, cl, already);
+      solved++;
     }
 
-    var liars = countBits(solution);
-    var multiCluePct = totalForced ? Math.round((100 * multiClueForced) / totalForced) : 0;
-    var narrowPct = waves ? Math.round((100 * narrowWaves) / waves) : 0;
-    var score = Math.round(
-      Math.max(0, Math.min(100,
-        (liars - 2) * 5 +
-        Math.max(0, waves - 5) * 2.5 +
-        multiCluePct * 0.25 +
-        twistPops * 7 +
-        Math.max(0, unverifiedSteps - 3) * 1.5 +
-        (pureMultiOpen ? 7 : 0)
-      ))
-    );
-    var tier = score >= 74 ? "Diabolical" : score >= 56 ? "Tough" : score >= 38 ? "Moderate" : "Gentle";
+    var logD = Math.log(1 + sumExcess + 2 * maxE);
+    // Map logD (~2.4..6.2) onto a clean 0..100 display score alongside the raw logD
+    var score = Math.round(Math.max(0, Math.min(100, ((logD - 2.3) / 3.9) * 100)));
+    var tier = tierForLogD(logD);
+    var liars = typeof solution === "number" ? countBits(solution) : 0;
     return {
       score: score,
+      logD: Math.round(logD * 100) / 100,
       tier: tier,
       liars: liars,
-      waves: waves,
-      multiCluePct: multiCluePct,
-      pureMultiOpen: pureMultiOpen,
       pops: (puzzle.pops || []).length,
-      twistPops: twistPops,
-      unverifiedSteps: unverifiedSteps,
-      narrowPct: narrowPct
+      maxE: Math.round(maxE * 10) / 10,
+      peakK: peak.k,
+      peakU: peak.u,
+      peakLies: peak.lies,
+      avgK: solved ? Math.round((sumK / solved) * 100) / 100 : 0,
+      multiSteps: multiSteps,
+      unverifiedSteps: unverifiedSteps
     };
   }
 
