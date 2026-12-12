@@ -152,6 +152,23 @@
       line-height: 1.2;
     }
 
+    .card .head {
+      appearance: none;
+      -webkit-appearance: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
     .card .name { font-size: 0.98rem; }
     .card .job { color: var(--muted); font-style: italic; font-size: 0.78rem; }
     .card .tag {
@@ -161,6 +178,36 @@
       font-size: 0.62rem;
       letter-spacing: 0.08em;
       text-transform: uppercase;
+    }
+
+    .statement {
+      margin-top: 0.38rem;
+      padding: 0.32rem 0.38rem 0.38rem;
+      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--bg) 62%, transparent);
+      font-size: 0.78rem;
+      line-height: 1.3;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .statement .pol {
+      display: block;
+      margin-bottom: 0.12rem;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.58rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .statement .pol.true { color: var(--inn-ink); }
+    .statement .pol.lie { color: var(--stamp); }
+
+    .statement.dim { opacity: 0.34; }
+
+    .statement:focus-visible {
+      outline: 2px solid var(--fg);
+      outline-offset: 1px;
     }
 
     .card.innocent { background: var(--inn); }
@@ -217,52 +264,6 @@
     .choice.crim { background: var(--crim); color: var(--crim-ink); }
 
     .verdict { margin: 0.15rem 0 0.35rem; font-style: italic; }
-
-    .action blockquote, .clue blockquote {
-      margin: 0.25rem 0 0;
-    }
-
-    .file { margin-top: 1.35rem; }
-
-    .file h2 {
-      margin: 0;
-      font-size: 1.15rem;
-      font-weight: normal;
-    }
-
-    .file-empty {
-      margin: 0.4rem 0 0;
-      color: var(--muted);
-      font-style: italic;
-    }
-
-    .clue {
-      border-top: 1px solid var(--line);
-      padding: 0.72rem 0;
-    }
-
-    .clue.current { background: color-mix(in srgb, var(--fg) 5%, transparent); margin: 0 -0.4rem; padding-left: 0.4rem; padding-right: 0.4rem; }
-
-    .clue-top {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem 0.7rem;
-      align-items: baseline;
-    }
-
-    .badge {
-      font-family: ui-sans-serif, system-ui, sans-serif;
-      font-size: 0.65rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      border: 1.5px solid currentColor;
-      padding: 0.05rem 0.28rem;
-    }
-
-    .badge.true { color: var(--inn-ink); }
-    .badge.lie { color: var(--stamp); transform: rotate(-2deg); }
-
-    .clue .meta { color: var(--muted); font-size: 0.86rem; }
 
     .who-link {
       background: none;
@@ -339,6 +340,7 @@
       .card .name { font-size: 0.78rem; }
       .card .job { font-size: 0.68rem; }
       .card .tag { letter-spacing: 0.03em; font-size: 0.58rem; }
+      .statement { font-size: 0.68rem; padding: 0.22rem 0.24rem 0.26rem; }
       .board { gap: 0.28rem 0.28rem; grid-template-columns: 1.05rem repeat(4, minmax(0, 1fr)); }
     }
   </style>
@@ -366,10 +368,6 @@
       <div class="board" id="board" aria-label="People"></div>
       <p class="jobs" id="jobs"></p>
       <div class="action" id="action"></div>
-      <section class="file" id="file-section" aria-label="Case file">
-        <h2>Case file</h2>
-        <div id="file"></div>
-      </section>
       <div class="win" id="win" hidden></div>
       <p class="days" id="days"></p>
     </div>
@@ -379,7 +377,7 @@
     <h2 id="help-title">How to play</h2>
     <p>Sixteen people sit in four rows and four columns. Each is either innocent or criminal. An innocent statement is true. A criminal statement is false.</p>
     <p>Names and jobs on the cards are facts. Each job appears on two cards. Only the quoted sentences can be lies.</p>
-    <p>One person starts cleared, so the first sentence is true. When you clear someone, you hear what they said, and you learn whether to believe it.</p>
+    <p>One person starts cleared, so the first sentence is true. When you clear someone, their statement shows on the card. Click that box once to dim it, and click it again to bring it back.</p>
     <p>Mark a person only when every arrangement still allowed by the open sentences agrees. The board refuses a hunch. A refusal counts as a mistake, and it is not a verdict: the side you picked may still be right later. Trying both sides only adds mistakes.</p>
     <h3>On the grid</h3>
     <ul>

@@ -9,7 +9,6 @@
   var boardEl = document.getElementById("board");
   var jobsEl = document.getElementById("jobs");
   var actionEl = document.getElementById("action");
-  var fileEl = document.getElementById("file");
   var winEl = document.getElementById("win");
   var daysEl = document.getElementById("days");
   var helpEl = document.getElementById("help");
@@ -57,11 +56,6 @@
     return "cluesbykellen:" + Clues.VERSION + ":" + ymd;
   }
 
-  function place(i) {
-    var p = Clues.PEOPLE[i];
-    return "Row " + (p.row + 1) + " · Col " + Clues.COLS[p.col];
-  }
-
   function clueHtml(text) {
     var safe = esc(text);
     var names = Clues.NAMES.slice().sort(function (a, b) { return b.length - a.length; });
@@ -85,6 +79,7 @@
       nudges: 0,
       nudgeTarget: null,
       nudgeLevel: 0,
+      dimmed: {},
       selected: puzzle.start,
       started: false,
       running: false,
@@ -140,7 +135,8 @@
       nudges: state.nudges,
       elapsed: state.started ? state.elapsedBase : 0,
       started: state.started,
-      won: state.won
+      won: state.won,
+      dimmed: Object.keys(state.dimmed).filter(function (k) { return state.dimmed[k]; }).map(Number)
     }));
   }
 
@@ -171,6 +167,11 @@
       next.runningSince = Date.now();
     }
     if (next.order.length) next.selected = next.order[next.order.length - 1];
+    if (Array.isArray(data.dimmed)) {
+      data.dimmed.forEach(function (idx) {
+        if (next.marks[idx]) next.dimmed[idx] = true;
+      });
+    }
     return next;
   }
 
@@ -219,11 +220,20 @@
         tag = "";
         if (state.marks[i] === "innocent") tag = "Innocent";
         else if (state.marks[i] === "criminal") tag = "Criminal";
-        html += '<button type="button" class="' + cls + '" data-i="' + i + '" aria-label="' + esc(cardLabel(i)) + '">' +
+        html += '<div class="' + cls + '" data-i="' + i + '">';
+        html += '<button type="button" class="head" data-i="' + i + '" aria-label="' + esc(cardLabel(i)) + '">' +
           '<span class="name">' + esc(p.name) + "</span>" +
           '<span class="job">' + esc(p.job) + "</span>" +
           (tag ? '<span class="tag">' + esc(tag) + "</span>" : "") +
           "</button>";
+        if (state.marks[i]) {
+          var lie = state.marks[i] === "criminal";
+          html += '<div class="statement' + (state.dimmed[i] ? " dim" : "") + '" data-dim="' + i + '" tabindex="0" aria-pressed="' + (state.dimmed[i] ? "true" : "false") + '" aria-label="' + (state.dimmed[i] ? "Restore" : "Dim") + " " + esc(p.name) + '\'s statement">' +
+            '<span class="pol ' + (lie ? "lie" : "true") + '">' + (lie ? "Lie" : "True") + "</span>" +
+            clueHtml(state.puzzle.clues[i].text) +
+            "</div>";
+        }
+        html += "</div>";
       }
     }
     boardEl.innerHTML = html;
@@ -240,16 +250,7 @@
   function renderAction() {
     var i = state.selected;
     var html = '<p class="note" id="note" aria-live="polite">' + esc(noteText) + "</p>";
-    if (i == null) {
-      html += '<p class="prompt">Select a person.</p>';
-    } else if (state.marks[i]) {
-      var lie = state.marks[i] === "criminal";
-      html += '<p class="prompt">' + esc(Clues.NAMES[i]) + "</p>";
-      html += '<p class="verdict">' + (lie ? "Criminal. This statement is a lie." : "Innocent. This statement is true.") + "</p>";
-      html += "<blockquote>“" + clueHtml(state.puzzle.clues[i].text) + "”</blockquote>";
-    } else if (state.won) {
-      html += '<p class="prompt">' + esc(Clues.NAMES[i]) + " is still open, which should not happen.</p>";
-    } else {
+    if (i != null && !state.marks[i]) {
       html += '<p class="prompt">Mark ' + esc(Clues.NAMES[i]) + "</p>";
       html += '<div class="choices">' +
         '<button type="button" class="choice inn" data-mark="innocent">Innocent</button>' +
@@ -257,28 +258,6 @@
         "</div>";
     }
     actionEl.innerHTML = html;
-  }
-
-  function renderFile() {
-    var ids = [state.puzzle.start].concat(state.order);
-    var html = "";
-    var n;
-    for (n = 0; n < ids.length; n++) {
-      var i = ids[n];
-      if (!state.marks[i]) continue;
-      var lie = state.marks[i] === "criminal";
-      var current = state.selected === i ? " current" : "";
-      html += '<article class="clue' + current + '" id="clue-' + i + '">';
-      html += '<div class="clue-top">';
-      html += '<span class="badge ' + (lie ? "lie" : "true") + '">' + (lie ? "Lie" : "True") + "</span>";
-      html += "<strong>" + esc(Clues.NAMES[i]) + "</strong>";
-      html += '<span class="meta">' + esc(Clues.PEOPLE[i].job) + " · " + esc(place(i));
-      if (i === state.puzzle.start) html += " · given";
-      html += "</span></div>";
-      html += "<blockquote>“" + clueHtml(state.puzzle.clues[i].text) + "”</blockquote>";
-      html += "</article>";
-    }
-    fileEl.innerHTML = html || '<p class="file-empty">Statements land here once someone is cleared.</p>';
   }
 
   function resultBits() {
@@ -348,7 +327,6 @@
     statsEl.textContent = statsText();
     renderBoard();
     renderAction();
-    renderFile();
     renderWin();
     renderDays();
     var nudgeBtn = document.getElementById("nudge-btn");
@@ -360,8 +338,18 @@
     state.selected = i;
     disarmReset();
     render();
-    var card = boardEl.querySelector('.card[data-i="' + i + '"]');
-    if (card) card.focus();
+    var head = boardEl.querySelector('.head[data-i="' + i + '"]');
+    if (head) head.focus();
+  }
+
+  function toggleDim(i) {
+    if (!state.marks[i]) return;
+    if (state.dimmed[i]) delete state.dimmed[i];
+    else state.dimmed[i] = true;
+    save();
+    render();
+    var box = boardEl.querySelector('.statement[data-dim="' + i + '"]');
+    if (box) box.focus();
   }
 
   function mark(type) {
@@ -393,7 +381,7 @@
       state.nudgeLevel = 0;
     }
     if (!state.possible.length) {
-      setNote("The case file contradicted itself. Clear the day and reload.");
+      setNote("These statements contradicted each other. Clear the day and reload.");
       save();
       render();
       return;
@@ -410,8 +398,8 @@
     }
     save();
     render();
-    var entry = document.getElementById("clue-" + i);
-    if (entry && entry.scrollIntoView) entry.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    var card = boardEl.querySelector('.card[data-i="' + i + '"]');
+    if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   function settledOptions() {
@@ -574,9 +562,27 @@
   document.getElementById("reset-btn").addEventListener("click", function () { if (state) clearDay(); });
 
   boardEl.addEventListener("click", function (e) {
-    var card = e.target.closest(".card");
-    if (!card) return;
-    select(Number(card.dataset.i));
+    var link = e.target.closest(".who-link");
+    if (link) {
+      select(Number(link.dataset.i));
+      return;
+    }
+    var statement = e.target.closest(".statement");
+    if (statement) {
+      toggleDim(Number(statement.dataset.dim));
+      return;
+    }
+    var head = e.target.closest(".head") || e.target.closest(".card");
+    if (!head) return;
+    select(Number(head.dataset.i));
+  });
+
+  boardEl.addEventListener("keydown", function (e) {
+    var statement = e.target && e.target.closest ? e.target.closest(".statement") : null;
+    if (!statement || e.target !== statement) return;
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    toggleDim(Number(statement.dataset.dim));
   });
 
   actionEl.addEventListener("click", function (e) {
@@ -584,12 +590,6 @@
     if (link) { select(Number(link.dataset.i)); return; }
     var choice = e.target.closest("[data-mark]");
     if (choice) mark(choice.dataset.mark);
-  });
-
-  fileEl.addEventListener("click", function (e) {
-    var link = e.target.closest(".who-link");
-    if (!link) return;
-    select(Number(link.dataset.i));
   });
 
   winEl.addEventListener("click", function (e) {
