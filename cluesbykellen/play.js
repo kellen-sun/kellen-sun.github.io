@@ -319,7 +319,7 @@
         tag = "";
         if (state.marks[i] === "innocent") tag = "Innocent";
         else if (state.marks[i] === "criminal") tag = "Criminal";
-        html += '<div class="' + cls + '" data-i="' + i + '" data-job="' + esc(p.job) + '">';
+        html += '<div class="' + cls + '" data-i="' + i + '" data-col="' + c + '" data-job="' + esc(p.job) + '">';
         html += '<button type="button" class="head" data-i="' + i + '" aria-label="' + esc(cardLabel(i)) + '">' +
           '<span class="head-top"><span class="name">' + esc(p.name) + "</span>" +
           (tag ? '<span class="tag">' + esc(tag) + "</span>" : "") +
