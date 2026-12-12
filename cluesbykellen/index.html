@@ -202,6 +202,18 @@
 
     .statement .pol.true { color: var(--inn-ink); }
     .statement .pol.lie { color: var(--stamp); }
+    .statement .pol.unknown { color: var(--muted); }
+    .statement .pol.aside { color: var(--muted); }
+
+    .statement.unverified {
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--fg) 38%, transparent);
+    }
+
+    .statement.aside {
+      color: var(--muted);
+      font-style: italic;
+    }
 
     .statement.dim { opacity: 0.34; }
 
@@ -215,8 +227,17 @@
     .card.criminal { background: var(--crim); }
     .card.criminal .tag { color: var(--crim-ink); }
     .card.open { color: var(--fg); }
+    .card.faceup { border-color: color-mix(in srgb, var(--fg) 42%, var(--line)); }
+    .card.popped {
+      animation: pop-flash 1.1s ease;
+    }
     .card.selected { outline: 2px solid var(--fg); outline-offset: 1px; }
     .card.nudged { box-shadow: inset 0 0 0 1.5px var(--fg); }
+
+    @keyframes pop-flash {
+      0% { box-shadow: inset 0 0 0 2px var(--fg); }
+      100% { box-shadow: inset 0 0 0 0 transparent; }
+    }
 
     .card:focus-visible, .tool:focus-visible, .choice:focus-visible,
     .who-link:focus-visible, .share:focus-visible, .close:focus-visible {
@@ -245,7 +266,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .action.shake { animation: none; }
+      .action.shake, .card.popped { animation: none; }
     }
 
     .note {
@@ -377,7 +398,8 @@
     <h2 id="help-title">How to play</h2>
     <p>Sixteen people sit in four rows and four columns. Each is either innocent or criminal. An innocent statement is true. A criminal statement is false.</p>
     <p>Names and jobs on the cards are facts. Each job appears on two cards. Only the quoted sentences can be lies.</p>
-    <p>One person starts cleared, so the first sentence is true. When you clear someone, their statement shows on the card. Click that box once to dim it, and click it again to bring it back.</p>
+    <p>Nobody starts cleared. Two or three people begin with their statements already open before you know their role—trace both sides (true if innocent, false if criminal) to see who is forced.</p>
+    <p>Clearing someone reveals what they have to say, and another unmarked person may speak up mid-game. Some cards only offer an aside, which adds no rule. Click any statement box once to dim it, and click it again to bring it back.</p>
     <p>Mark a person only when every arrangement still allowed by the open sentences agrees. The board refuses a hunch. A refusal counts as a mistake, and it is not a verdict: the side you picked may still be right later. Trying both sides only adds mistakes.</p>
     <h3>On the grid</h3>
     <ul>

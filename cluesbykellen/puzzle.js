@@ -501,6 +501,7 @@
   function applyType(possible, person, type, clue) {
     var bit = type === "criminal" ? 1 : 0;
     var flag = 1 << person;
+    var checkClue = !!(clue && !clue.aside);
     var next = [];
     var i, m;
     for (i = 0; i < possible.length; i++) {
@@ -508,7 +509,7 @@
       if (bit === 1) {
         if ((m & flag) === 0) continue;
       } else if (m & flag) continue;
-      if (holds(clue, m) !== (bit === 0)) continue;
+      if (checkClue && holds(clue, m) !== (bit === 0)) continue;
       next.push(m);
     }
     return next;
@@ -672,6 +673,7 @@
         clue = all[g];
         if (clue.family === "identity" && !allowIdentity) continue;
         if (clue.family === "identity" && clue.a === p) continue;
+        if (clue.kind === "orth" && ORTHO[clue.a][clue.b] === p) continue;
         if (holds(clue, solution) !== innocent) continue;
         fam = clue.family;
         if (!groups[fam]) groups[fam] = [];
@@ -762,10 +764,13 @@
 
   function choosePop(rng, banks, possible, solution, solved, visible, used) {
     var people = [];
+    var beforeMask = knownSplit(possible).known;
     var i, pi, ci, person, clue, next, known, before, best;
-    for (i = 0; i < N; i++) if (!solved[i] && !visible[i]) people.push(i);
+    for (i = 0; i < N; i++) {
+      if (!solved[i] && !visible[i] && !(beforeMask & (1 << i))) people.push(i);
+    }
     shuffle(people, rng);
-    before = countBits(knownSplit(possible).known);
+    before = countBits(beforeMask);
     best = null;
     for (pi = 0; pi < people.length && pi < 8; pi++) {
       person = people[pi];
@@ -934,8 +939,8 @@
 
       if (!popDone && faceUpSolved(faceUp, solved) && solvedCount > faceUp.length) {
         var early = choosePop(rng, banks, possible, solution, solved, visible, used);
-        popDone = true;
         if (early) {
+          popDone = true;
           commitPop(early, clues, used, visible, pops, solvedCount);
           possible = early.possible;
           waves++;

@@ -66,6 +66,21 @@
     });
   }
 
+  function formatList(indices) {
+    var names = indices.map(function (i) { return Clues.NAMES[i]; });
+    if (names.length === 0) return "";
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return names[0] + " and " + names[1];
+    return names.slice(0, -1).join(", ") + ", and " + names[names.length - 1];
+  }
+
+  function openingNote(puzzle) {
+    var face = puzzle.faceUp || [];
+    if (!face.length) return "Mark someone only when the open statements force it.";
+    return formatList(face) + (face.length === 1 ? " starts" : " start") +
+      " with open statements — nobody is cleared yet. Trace both sides.";
+  }
+
   function solvedCount(st) {
     var n = 0;
     var i;
@@ -76,8 +91,8 @@
   function absorbPops(st) {
     var solved = solvedCount(st);
     var pops = st.puzzle.pops || [];
-    var i, pop, clue, who;
-    who = null;
+    var i, pop, clue;
+    var popped = [];
     for (i = 0; i < pops.length; i++) {
       pop = pops[i];
       if (solved < pop.after) continue;
@@ -86,9 +101,9 @@
       if (!clue || clue.aside) continue;
       st.visible[pop.person] = true;
       st.possible = Clues.applyBiconditional(st.possible, pop.person, clue);
-      who = pop.person;
+      popped.push(pop.person);
     }
-    return who;
+    return popped;
   }
 
   function fresh(puzzle) {
@@ -98,11 +113,12 @@
     var i;
     for (i = 0; i < N; i++) marks.push(null);
     for (i = 0; i < face.length; i++) visible[face[i]] = true;
-    return {
+    var st = {
       puzzle: puzzle,
       possible: Clues.openingPossible(puzzle),
       marks: marks,
       visible: visible,
+      lastPopped: null,
       order: [],
       mistakes: 0,
       nudges: 0,
@@ -116,6 +132,8 @@
       runningSince: 0,
       won: false
     };
+    absorbPops(st);
+    return st;
   }
 
   function elapsed() {
@@ -178,13 +196,20 @@
     if (!data || !Array.isArray(data.moves)) return next;
     var i;
     for (i = 0; i < data.moves.length; i++) {
+      absorbPops(next);
       var move = data.moves[i];
-      if (!move || move.i === puzzle.start || next.marks[move.i]) break;
+      if (!move || typeof move.i !== "number" || move.i < 0 || move.i >= N || (move.i | 0) !== move.i) break;
+      if (move.t !== "innocent" && move.t !== "criminal") break;
+      if (next.marks[move.i]) break;
       if (Clues.forcedType(next.possible, move.i) !== move.t) break;
+      var already = !!next.visible[move.i];
+      var clue = puzzle.clues[move.i];
       next.marks[move.i] = move.t;
       next.order.push(move.i);
-      next.possible = Clues.applyType(next.possible, move.i, move.t, puzzle.clues[move.i]);
+      if (clue && !clue.aside) next.visible[move.i] = true;
+      next.possible = Clues.applyMark(next.possible, move.i, move.t, clue, already);
       if (!next.possible.length) break;
+      absorbPops(next);
     }
     next.mistakes = Number(data.mistakes) || 0;
     next.nudges = Number(data.nudges) || 0;
@@ -198,7 +223,7 @@
     if (next.order.length) next.selected = next.order[next.order.length - 1];
     if (Array.isArray(data.dimmed)) {
       data.dimmed.forEach(function (idx) {
-        if (next.marks[idx]) next.dimmed[idx] = true;
+        if (next.marks[idx] || next.visible[idx]) next.dimmed[idx] = true;
       });
     }
     return next;
@@ -214,7 +239,7 @@
   function statsText() {
     var parts = [
       state.mistakes + (state.mistakes === 1 ? " mistake" : " mistakes"),
-      openCount() + " open"
+      openCount() + " left"
     ];
     if (state.started) parts.push(formatTime(elapsed()));
     return parts.join(" · ");
@@ -227,13 +252,13 @@
   function cardLabel(i) {
     var p = Clues.PEOPLE[i];
     var status = state.marks[i] || "unmarked";
-    var given = i === state.puzzle.start ? ", given at the start" : "";
-    return p.name + ", " + p.job + ", row " + (p.row + 1) + " column " + Clues.COLS[p.col] + ", " + status + given;
+    var extra = !state.marks[i] && state.visible[i] ? ", statement open" : "";
+    return p.name + ", " + p.job + ", row " + (p.row + 1) + " column " + Clues.COLS[p.col] + ", " + status + extra;
   }
 
   function renderBoard() {
     var html = '<div class="axis"></div>';
-    var c, r, i, p, cls, tag;
+    var c, r, i, p, cls, tag, clue, polCls, polText, stmtCls, bodyHtml;
     for (c = 0; c < 4; c++) html += '<div class="axis">' + Clues.COLS[c] + "</div>";
     for (r = 0; r < 4; r++) {
       html += '<div class="axis">' + (r + 1) + "</div>";
@@ -244,6 +269,8 @@
         if (state.marks[i] === "innocent") cls += " innocent";
         else if (state.marks[i] === "criminal") cls += " criminal";
         else cls += " open";
+        if (!state.marks[i] && state.visible[i]) cls += " faceup";
+        if (!state.marks[i] && state.lastPopped === i) cls += " popped";
         if (state.selected === i) cls += " selected";
         if (state.nudgeTarget === i && !state.marks[i]) cls += " nudged";
         tag = "";
@@ -255,11 +282,30 @@
           '<span class="job">' + esc(p.job) + "</span>" +
           (tag ? '<span class="tag">' + esc(tag) + "</span>" : "") +
           "</button>";
-        if (state.marks[i]) {
-          var lie = state.marks[i] === "criminal";
-          html += '<div class="statement' + (state.dimmed[i] ? " dim" : "") + '" data-dim="' + i + '" tabindex="0" aria-pressed="' + (state.dimmed[i] ? "true" : "false") + '" aria-label="' + (state.dimmed[i] ? "Restore" : "Dim") + " " + esc(p.name) + '\'s statement">' +
-            '<span class="pol ' + (lie ? "lie" : "true") + '">' + (lie ? "Lie" : "True") + "</span>" +
-            clueHtml(state.puzzle.clues[i].text) +
+        if (state.marks[i] || state.visible[i]) {
+          clue = state.puzzle.clues[i];
+          stmtCls = "statement" + (state.dimmed[i] ? " dim" : "");
+          if (state.marks[i]) {
+            if (clue && clue.aside) {
+              stmtCls += " aside";
+              polCls = "aside";
+              polText = "Aside";
+              bodyHtml = esc(clue.text);
+            } else {
+              var lie = state.marks[i] === "criminal";
+              polCls = lie ? "lie" : "true";
+              polText = lie ? "Lie" : "True";
+              bodyHtml = clueHtml(clue.text);
+            }
+          } else {
+            stmtCls += " unverified";
+            polCls = "unknown";
+            polText = "Truth or lie";
+            bodyHtml = clueHtml(clue.text);
+          }
+          html += '<div class="' + stmtCls + '" data-dim="' + i + '" tabindex="0" aria-pressed="' + (state.dimmed[i] ? "true" : "false") + '" aria-label="' + (state.dimmed[i] ? "Restore" : "Dim") + " " + esc(p.name) + '\'s statement">' +
+            '<span class="pol ' + polCls + '">' + polText + "</span>" +
+            bodyHtml +
             "</div>";
         }
         html += "</div>";
@@ -290,13 +336,13 @@
   }
 
   function resultBits() {
-    var lies = 0;
+    var criminals = 0;
     var i;
-    for (i = 0; i < N; i++) if (state.marks[i] === "criminal") lies++;
-    var truths = N - lies;
+    for (i = 0; i < N; i++) if (state.marks[i] === "criminal") criminals++;
+    var innocents = N - criminals;
     return [
-      lies + (lies === 1 ? " lie" : " lies"),
-      truths + (truths === 1 ? " truth" : " truths"),
+      criminals + (criminals === 1 ? " criminal" : " criminals"),
+      innocents + (innocents === 1 ? " innocent" : " innocents"),
       state.mistakes === 0 ? "no mistakes" : state.mistakes + (state.mistakes === 1 ? " mistake" : " mistakes"),
       state.nudges === 0 ? "no nudges" : state.nudges + (state.nudges === 1 ? " nudge" : " nudges"),
       formatTime(elapsed())
@@ -365,6 +411,7 @@
   function select(i) {
     if (i < 0 || i >= N) return;
     state.selected = i;
+    if (state.lastPopped === i) state.lastPopped = null;
     disarmReset();
     render();
     var head = boardEl.querySelector('.head[data-i="' + i + '"]');
@@ -372,7 +419,7 @@
   }
 
   function toggleDim(i) {
-    if (!state.marks[i]) return;
+    if (!state.marks[i] && !state.visible[i]) return;
     if (state.dimmed[i]) delete state.dimmed[i];
     else state.dimmed[i] = true;
     save();
@@ -402,9 +449,13 @@
       return;
     }
     begin();
+    var already = !!state.visible[i];
+    var clue = state.puzzle.clues[i];
     state.marks[i] = type;
     state.order.push(i);
-    state.possible = Clues.applyType(state.possible, i, type, state.puzzle.clues[i]);
+    if (clue && !clue.aside) state.visible[i] = true;
+    state.lastPopped = null;
+    state.possible = Clues.applyMark(state.possible, i, type, clue, already);
     if (state.nudgeTarget === i) {
       state.nudgeTarget = null;
       state.nudgeLevel = 0;
@@ -415,15 +466,30 @@
       render();
       return;
     }
+    var popped = absorbPops(state);
+    if (popped.length) state.lastPopped = popped[popped.length - 1];
     state.won = state.marks.every(Boolean);
     if (state.won) {
       pause();
       state.won = true;
       setNote("The grid is settled.");
     } else {
-      setNote(type === "criminal"
-        ? Clues.NAMES[i] + " lied. Read the sentence as false."
-        : Clues.NAMES[i] + " told the truth.");
+      var msg;
+      if (clue && clue.aside) {
+        msg = Clues.NAMES[i] + " is " + (type === "criminal" ? "a criminal" : "innocent") + " — just an aside.";
+      } else if (already) {
+        msg = Clues.NAMES[i] + (type === "criminal"
+          ? " is a criminal, so their statement is a lie."
+          : " is innocent, so their statement is true.");
+      } else {
+        msg = type === "criminal"
+          ? Clues.NAMES[i] + " lied. Read the sentence as false."
+          : Clues.NAMES[i] + " told the truth.";
+      }
+      if (popped.length) {
+        msg += " " + formatList(popped) + " spoke up — role still unknown.";
+      }
+      setNote(msg);
     }
     save();
     render();
@@ -454,6 +520,12 @@
     var current = null;
     var n;
     for (n = 0; n < options.length; n++) if (options[n].i === state.nudgeTarget) current = options[n];
+    if (current && state.nudgeLevel >= 2) {
+      state.selected = current.i;
+      setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      render();
+      return;
+    }
     if (current && state.nudgeLevel === 1) {
       state.nudgeLevel = 2;
       state.nudges++;
@@ -494,7 +566,7 @@
     var puzzle = state.puzzle;
     storageDel(keyFor(puzzle.ymd));
     state = fresh(puzzle);
-    setNote(Clues.NAMES[puzzle.start] + " is already cleared, so this first statement is true.");
+    setNote(openingNote(puzzle));
     render();
   }
 
@@ -532,33 +604,37 @@
 
   function onKey(e) {
     if (!state || (helpEl && helpEl.open)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     var target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-    var i = state.selected == null ? state.puzzle.start : state.selected;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
-      var col = i % 4;
-      var row = (i / 4) | 0;
+      e.preventDefault();
+      if (state.selected == null) {
+        select(0);
+        return;
+      }
+      var col = state.selected % 4;
+      var row = (state.selected / 4) | 0;
       if (e.key === "ArrowLeft") col = (col + 3) % 4;
       if (e.key === "ArrowRight") col = (col + 1) % 4;
       if (e.key === "ArrowUp") row = (row + 3) % 4;
       if (e.key === "ArrowDown") row = (row + 1) % 4;
-      e.preventDefault();
       select(row * 4 + col);
       return;
     }
     if (e.key === "i" || e.key === "I") {
-      if (!state.marks[i]) { e.preventDefault(); mark("innocent"); }
+      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); mark("innocent"); }
       return;
     }
     if (e.key === "c" || e.key === "C") {
-      if (!state.marks[i]) { e.preventDefault(); mark("criminal"); }
+      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); mark("criminal"); }
       return;
     }
     if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       nudge();
     }
-    if (e.key === "?" ) openHelp();
+    if (e.key === "?") openHelp();
   }
 
   function boot() {
@@ -573,7 +649,7 @@
     state = restore(puzzle);
     if (state.won) setNote("The grid is settled.");
     else if (state.order.length) setNote("");
-    else setNote(Clues.NAMES[puzzle.start] + " is already cleared, so this first statement is true.");
+    else setNote(openingNote(puzzle));
     statusEl.hidden = true;
     app.hidden = false;
     renderJobs();
