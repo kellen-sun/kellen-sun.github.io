@@ -466,13 +466,7 @@
   }
 
   function resultBits() {
-    var criminals = 0;
-    var i;
-    for (i = 0; i < N; i++) if (state.marks[i] === "criminal") criminals++;
-    var innocents = N - criminals;
     return [
-      criminals + (criminals === 1 ? " criminal" : " criminals"),
-      innocents + (innocents === 1 ? " innocent" : " innocents"),
       state.mistakes === 0 ? "no mistakes" : state.mistakes + (state.mistakes === 1 ? " mistake" : " mistakes"),
       state.nudges === 0 ? "no nudges" : state.nudges + (state.nudges === 1 ? " nudge" : " nudges"),
       formatTime(elapsed())
