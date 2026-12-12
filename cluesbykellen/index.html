@@ -157,7 +157,7 @@
       padding: 0.42rem 0.45rem 0.4rem;
       height: 11.4rem;
       min-width: 0;
-      overflow-y: auto;
+      overflow: visible;
       display: flex;
       flex-direction: column;
       gap: 0.08rem;
@@ -238,6 +238,51 @@
     .pin[data-color="b"] .pin-dot { background: var(--pin-b); border-color: var(--pin-b); opacity: 1; }
     .pin[data-color="a"] .pin-dot { background: var(--pin-a); border-color: var(--pin-a); opacity: 1; }
 
+    .pin-menu {
+      position: absolute;
+      top: -0.25rem;
+      right: 0.15rem;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 0.28rem;
+      padding: 0.24rem 0.34rem;
+      border: 1px solid var(--fg);
+      border-radius: 999px;
+      background: var(--card);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+      user-select: none;
+      touch-action: none;
+    }
+
+    .pin-opt {
+      width: 0.95rem;
+      height: 0.95rem;
+      padding: 0;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    .pin-opt:hover,
+    .pin-opt.hot { transform: scale(1.25); }
+    .pin-opt.current { border-color: var(--fg); }
+    .pin-opt[data-pick="g"] { background: var(--pin-g); }
+    .pin-opt[data-pick="r"] { background: var(--pin-r); }
+    .pin-opt[data-pick="b"] { background: var(--pin-b); }
+    .pin-opt[data-pick="a"] { background: var(--pin-a); }
+    .pin-opt[data-pick=""] {
+      border-color: var(--line);
+      color: var(--muted);
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.65rem;
+      line-height: 1;
+    }
+
     .statement {
       margin-top: 0.34rem;
       padding: 0.3rem 0.36rem 0.34rem;
@@ -248,6 +293,7 @@
       text-align: left;
       cursor: pointer;
       overflow-wrap: break-word;
+      overflow-y: auto;
     }
 
     .statement .pol {
@@ -305,35 +351,11 @@
     }
 
     .card:focus-visible, .tool:focus-visible, .choice:focus-visible,
-    .who-link:focus-visible, .job-btn:focus-visible, .pin:focus-visible,
+    .who-link:focus-visible, .pin:focus-visible, .pin-opt:focus-visible,
     .share:focus-visible, .close:focus-visible {
       outline: 2px solid var(--fg);
       outline-offset: 2px;
     }
-
-    .jobs {
-      margin: 0.75rem 0 0;
-      color: var(--muted);
-      font-size: 0.84rem;
-      line-height: 1.65;
-    }
-
-    .job-btn {
-      background: none;
-      border: 0;
-      padding: 0.05rem 0.22rem;
-      border-radius: 2px;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    .job-btn:hover { color: var(--fg); }
-    .job-btn.active {
-      color: var(--fg);
-      background: color-mix(in srgb, var(--hl-job) 18%, transparent);
-      box-shadow: inset 0 0 0 1px var(--hl-job);
-    }
-    .jobs .sep { margin: 0 0.25rem; }
 
     .action {
       margin-top: 0.9rem;
@@ -472,7 +494,6 @@
     <p class="status" id="status">Setting today’s grid…</p>
     <div id="app" hidden>
       <div class="board" id="board" aria-label="People"></div>
-      <p class="jobs" id="jobs"></p>
       <div class="action" id="action"></div>
       <div class="win" id="win" hidden></div>
       <p class="days" id="days"></p>
@@ -494,8 +515,8 @@
       <li>Names run in alphabetical order.</li>
       <li>“Exactly” is exact. “Everyone” means all four. “There is a criminal” means at least one. An even number includes zero. “Have the same role” means both innocent or both criminal.</li>
       <li>“All criminals in row/column X are connected” means no innocent sits between two criminals in that line (0 or 1 criminal counts as connected).</li>
-      <li>Double-click a job on a card (or click a job below the grid) to highlight both people with that job. Hover a statement to highlight who it refers to.</li>
-      <li>Click the corner dot on an unmarked card (or right-click the card) to cycle color tags while tracing branches.</li>
+      <li>Double-click a job on a card to highlight both people with that job. Hover a statement to highlight who it refers to.</li>
+      <li>Hold (or click) the corner dot on an unmarked card—or right-click the card—to pick a color tag while tracing branches.</li>
     </ul>
     <h3>Reading a lie</h3>
     <p>The sentence is simply false.</p>

@@ -1383,14 +1383,12 @@
       case "csame":
         return (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
       case "bit":
-        return 1 << clue.a;
       case "neq":
       case "nev":
       case "nn":
       case "na":
-        return NB_MASK[clue.a] || 0;
       case "orth":
-        return ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+        return 1 << clue.a;
       case "bothc":
       case "bothi":
       case "one":
