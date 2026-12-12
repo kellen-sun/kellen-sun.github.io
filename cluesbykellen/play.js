@@ -17,6 +17,8 @@
   var lastMissAt = 0;
   var lastMissKey = "";
   var lastJobClick = { job: "", at: 0 };
+  var lastNav = 0;
+  var flashTimers = {};
   var pinMenuIdx = null;
   var pinDrag = null;
   var suppressPinClickUntil = 0;
@@ -443,12 +445,29 @@
 
   function select(i) {
     if (i < 0 || i >= N) return;
+    lastNav = i;
     state.selected = i;
     if (state.lastPopped === i) state.lastPopped = null;
     disarmReset();
     render();
     var head = boardEl.querySelector('.head[data-i="' + i + '"]');
     if (head) head.focus();
+  }
+
+  function flashCard(i) {
+    if (i < 0 || i >= N) return;
+    lastNav = i;
+    var card = boardEl.querySelector ? boardEl.querySelector('.card[data-i="' + i + '"]') : null;
+    if (!card) return;
+    if (flashTimers[i]) clearTimeout(flashTimers[i]);
+    card.classList.remove("flash");
+    void card.offsetWidth;
+    card.classList.add("flash");
+    if (card.scrollIntoView) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    flashTimers[i] = setTimeout(function () {
+      card.classList.remove("flash");
+      delete flashTimers[i];
+    }, 580);
   }
 
   function toggleJob(job) {
@@ -554,6 +573,8 @@
     state.order.push(i);
     if (clue && !clue.aside) state.visible[i] = true;
     state.lastPopped = null;
+    state.selected = null;
+    lastNav = i;
     state.possible = Clues.applyMark(state.possible, i, type, clue, already);
     if (state.nudgeTarget === i) {
       state.nudgeTarget = null;
@@ -710,16 +731,15 @@
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
-      if (state.selected == null) {
-        select(0);
-        return;
+      var base = state.selected == null ? lastNav : state.selected;
+      var col = base % 4;
+      var row = (base / 4) | 0;
+      if (state.selected != null) {
+        if (e.key === "ArrowLeft") col = (col + 3) % 4;
+        if (e.key === "ArrowRight") col = (col + 1) % 4;
+        if (e.key === "ArrowUp") row = (row + 3) % 4;
+        if (e.key === "ArrowDown") row = (row + 1) % 4;
       }
-      var col = state.selected % 4;
-      var row = (state.selected / 4) | 0;
-      if (e.key === "ArrowLeft") col = (col + 3) % 4;
-      if (e.key === "ArrowRight") col = (col + 1) % 4;
-      if (e.key === "ArrowUp") row = (row + 3) % 4;
-      if (e.key === "ArrowDown") row = (row + 1) % 4;
       select(row * 4 + col);
       return;
     }
@@ -844,7 +864,7 @@
     if (pinMenuIdx != null) closePinMenu();
     var link = e.target.closest(".who-link");
     if (link) {
-      select(Number(link.dataset.i));
+      flashCard(Number(link.dataset.i));
       return;
     }
     var statement = e.target.closest(".statement");
@@ -866,7 +886,16 @@
     }
     var head = e.target.closest(".head") || e.target.closest(".card");
     if (!head) return;
-    select(Number(head.dataset.i));
+    var idx = Number(head.dataset.i);
+    if (state.marks[idx]) {
+      if (state.selected != null) {
+        state.selected = null;
+        render();
+      }
+      flashCard(idx);
+      return;
+    }
+    select(idx);
   });
 
   boardEl.addEventListener("contextmenu", function (e) {
@@ -914,7 +943,7 @@
 
   actionEl.addEventListener("click", function (e) {
     var link = e.target.closest(".who-link");
-    if (link) { select(Number(link.dataset.i)); return; }
+    if (link) { flashCard(Number(link.dataset.i)); return; }
     var choice = e.target.closest("[data-mark]");
     if (choice) mark(choice.dataset.mark);
   });
