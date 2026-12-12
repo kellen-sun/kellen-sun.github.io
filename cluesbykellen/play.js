@@ -81,27 +81,45 @@
     return "cluesbykellen:" + Clues.VERSION + ":" + ymd;
   }
 
+  function puzzleNames(pz) {
+    var p = pz || (state && state.puzzle);
+    return (p && p.names) ? p.names : Clues.NAMES;
+  }
+
+  function puzzlePeople(pz) {
+    var p = pz || (state && state.puzzle);
+    return (p && p.people) ? p.people : Clues.PEOPLE;
+  }
+
+  function puzzleJobs(pz) {
+    var p = pz || (state && state.puzzle);
+    return (p && p.jobs) ? p.jobs : Clues.JOBS;
+  }
+
   function clueHtml(text) {
     var safe = esc(text);
-    var names = Clues.NAMES.slice().sort(function (a, b) { return b.length - a.length; });
-    var jobs = Clues.JOBS.map(function (j) { return j + "s?"; });
+    var rawNames = puzzleNames();
+    var rawJobs = puzzleJobs();
+    var names = rawNames.slice().sort(function (a, b) { return b.length - a.length; });
+    var jobs = rawJobs.map(function (j) { return j + "s?"; });
     var re = new RegExp("\\b(" + names.join("|") + "|" + jobs.join("|") + ")\\b", "gi");
     return safe.replace(re, function (word) {
-      var i = Clues.NAMES.indexOf(word);
+      var i = rawNames.indexOf(word);
       if (i >= 0) {
         return '<button type="button" class="who-link" data-i="' + i + '">' + esc(word) + "</button>";
       }
       var lower = word.toLowerCase();
       var base = lower.charAt(lower.length - 1) === "s" ? lower.slice(0, -1) : lower;
-      if (Clues.JOBS.indexOf(base) >= 0) {
+      if (rawJobs.indexOf(base) >= 0) {
         return '<button type="button" class="job-link" data-job="' + esc(base) + '">' + esc(word) + "</button>";
       }
       return word;
     });
   }
 
-  function formatList(indices) {
-    var names = indices.map(function (i) { return Clues.NAMES[i]; });
+  function formatList(indices, pz) {
+    var rawNames = puzzleNames(pz);
+    var names = indices.map(function (i) { return rawNames[i]; });
     if (names.length === 0) return "";
     if (names.length === 1) return names[0];
     if (names.length === 2) return names[0] + " and " + names[1];
@@ -111,7 +129,7 @@
   function openingNote(puzzle) {
     var face = puzzle.faceUp || [];
     if (!face.length) return "Mark someone only when the open statements force it.";
-    return formatList(face) + (face.length === 1 ? " starts" : " start") +
+    return formatList(face, puzzle) + (face.length === 1 ? " starts" : " start") +
       " with open statements — nobody is cleared yet. Trace both sides.";
   }
 
@@ -318,7 +336,7 @@
   }
 
   function cardLabel(i) {
-    var p = Clues.PEOPLE[i];
+    var p = puzzlePeople()[i];
     var status = state.marks[i] || "unmarked";
     var extra = !state.marks[i] && state.visible[i] ? ", statement open" : "";
     return p.name + ", " + p.job + ", row " + (p.row + 1) + " column " + Clues.COLS[p.col] + ", " + status + extra;
@@ -326,13 +344,14 @@
 
   function renderBoard() {
     var html = '<div class="axis"></div>';
+    var people = puzzlePeople();
     var c, r, i, p, cls, tag, clue, polCls, polText, stmtCls, bodyHtml;
     for (c = 0; c < 4; c++) html += '<div class="axis">' + Clues.COLS[c] + "</div>";
     for (r = 0; r < 4; r++) {
       html += '<div class="axis">' + (r + 1) + "</div>";
       for (c = 0; c < 4; c++) {
         i = r * 4 + c;
-        p = Clues.PEOPLE[i];
+        p = people[i];
         cls = "card";
         if (state.marks[i] === "innocent") cls += " innocent";
         else if (state.marks[i] === "criminal") cls += " criminal";
@@ -408,7 +427,7 @@
       verdictEl.innerHTML = "";
       return;
     }
-    var p = Clues.PEOPLE[i];
+    var p = puzzlePeople()[i];
     var quoteHtml = "";
     if (state.visible[i] && state.puzzle.clues[i] && !state.puzzle.clues[i].aside) {
       quoteHtml = '<p class="verdict-quote">“' + esc(state.puzzle.clues[i].text) + "”</p>";
@@ -633,8 +652,9 @@
 
   function bounceJob(job) {
     if (!state || !job) return;
+    var people = puzzlePeople();
     for (var i = 0; i < N; i++) {
-      if (Clues.PEOPLE[i].job !== job) continue;
+      if (people[i].job !== job) continue;
       var card = boardEl.querySelector ? boardEl.querySelector('.card[data-i="' + i + '"]') : null;
       if (!card) continue;
       if (flashTimers["b:" + i]) clearTimeout(flashTimers["b:" + i]);
@@ -738,7 +758,7 @@
     menu.dataset.for = String(i);
     menu.dataset.slot = String(s);
     menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", (s === 1 ? "Bottom" : "Top") + " tag color for " + Clues.NAMES[i]);
+    menu.setAttribute("aria-label", (s === 1 ? "Bottom" : "Top") + " tag color for " + puzzleNames()[i]);
     menu.innerHTML = PIN_CHOICES.map(function (c) {
       var isCur = c === cur ? " current" : "";
       var label = c ? PIN_LABELS[c] : "Clear tag";
@@ -827,16 +847,17 @@
       setNote("The grid is settled.");
     } else {
       var msg;
+      var pname = puzzleNames()[i];
       if (clue && clue.aside) {
-        msg = Clues.NAMES[i] + " is " + (type === "criminal" ? "a criminal" : "innocent") + " — just an aside.";
+        msg = pname + " is " + (type === "criminal" ? "a criminal" : "innocent") + " — just an aside.";
       } else if (already) {
-        msg = Clues.NAMES[i] + (type === "criminal"
+        msg = pname + (type === "criminal"
           ? " is a criminal, so their statement is a lie."
           : " is innocent, so their statement is true.");
       } else {
         msg = type === "criminal"
-          ? Clues.NAMES[i] + " lied. Read the sentence as false."
-          : Clues.NAMES[i] + " told the truth.";
+          ? pname + " lied. Read the sentence as false."
+          : pname + " told the truth.";
       }
       if (popped.length) {
         msg += " " + formatList(popped) + " spoke up — role still unknown.";
@@ -878,7 +899,7 @@
     for (n = 0; n < options.length; n++) if (options[n].i === state.nudgeTarget) current = options[n];
     if (current && state.nudgeLevel >= 3) {
       lastNav = current.i;
-      setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      setNote(puzzleNames()[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
       render();
       flashCard(current.i);
       return;
@@ -888,7 +909,7 @@
       state.nudges++;
       state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 3);
       lastNav = current.i;
-      setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
+      setNote(puzzleNames()[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
       save();
       render();
       flashCard(current.i);
@@ -899,7 +920,7 @@
       state.nudges++;
       state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 2);
       lastNav = current.i;
-      setNote("Those statements settle " + Clues.NAMES[current.i] + ".");
+      setNote("Those statements settle " + puzzleNames()[current.i] + ".");
       save();
       render();
       flashCard(current.i);
@@ -924,7 +945,7 @@
     state.nudges++;
     state.cellNudges[pick.i] = Math.max(state.cellNudges[pick.i] || 0, 1);
     if (state.nudgeClues.length === 1) {
-      setNote("Look closely at " + Clues.NAMES[state.nudgeClues[0]] + "’s statement.");
+      setNote("Look closely at " + puzzleNames()[state.nudgeClues[0]] + "’s statement.");
     } else if (state.nudgeClues.length > 1 && state.nudgeClues.length <= 3) {
       setNote("Look closely at the statements from " + formatList(state.nudgeClues) + ".");
     } else {

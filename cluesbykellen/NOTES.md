@@ -16,13 +16,6 @@ Running list of future features and mechanics to explore.
   - A note pinned to a row or column (*"Someone in row 2 said: 'Column C has an even number of criminals.'"*). If false, row 2 has at least one criminal; if row 2 is all innocent, it must be true. Still fits cleanly in the $2^{16}$ bitmask solver.
 - **Triggered / "overheard" mid-game pops**:
   - Clearing person A explicitly unlocks *unmarked* person B's statement (*"Avery overheard Noah say: …"*) instead of popping purely on solve count.
-- **Richer job clues & daily cast variety**:
-  - Job-vs-job comparisons (*"Bakers and medics have the same number of criminals"*, *"There are more criminal coders than criminal guards"*).
-  - Daily randomized / asymmetric job distributions (e.g. 4–5 jobs of sizes 3–5 instead of always 8 pairs) so compound clues (*"Every medic in column D is innocent"*, *"Eric has 2 criminal coder neighbors"*) intersect jobs with grid geometry.
-- **Fresh 4×4 spatial clues**:
-  - **Center 2×2** (*"There are exactly 2 criminals in the center 4"* — B2, C2, B3, C3).
-  - **Diagonals** (*"The main diagonal A1–D4 has an even number of criminals"*).
-  - **"Between" clues** (*"Everyone between Avery and Drew is innocent"* — strictly linear cells between two endpoints).
 - **Difficulty calibration (refined log-scale model)**:
   - Score each greedy-easiest step by $e_t = k_t^{1.5} \cdot 1.8^{u_t}$ (combinatorial clue search + pruned unverified branching) and aggregate excess effort + peak bottleneck on a log scale ($\ln(1 + \sum(e_t - 1) + 2 \max e_t)$), aiming for ~0.5–0.65 log stdev with right skew toward easier days.
 
@@ -32,5 +25,5 @@ Running list of future features and mechanics to explore.
 - **"Peak deduction" callout on win modal / share card**: Show the day's hardest unavoidable step (e.g. *"Peak deduction: 4 clues (2 unverified)"*) from the difficulty analyzer.
 - **Character emojis / icons for roles**: Distinct emoji or minimal glyph per job (`baker`, `coder`, `guard`, `medic`, `pilot`, `poet`, `smith`, `tutor`) for faster visual scanning.
 - **Two-branch scratchpad mode**: Lightweight A/B hypothetical mode for tracing two lines from an unverified `"Truth or lie"` statement, with quick revert/commit.
-- **Rotating daily character name pool**: Expand beyond 16 fixed names into a larger pool (20–30+ names) that picks 16 alphabetically per day.
+- **Rotating daily character name pool**: Expand beyond 16 fixed names into a larger pool (20–30+ names) that picks 16 per day.
 - **Mid-game "Share scenario" link**: Encode current `moves` + `pins` into a URL hash (`#s=...`) so players can share the exact board state where they got stuck.

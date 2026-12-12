@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 4;
+  var VERSION = 5;
   var NAMES = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
@@ -24,6 +24,13 @@
     "smith", "tutor", "pilot", "medic"
   ];
   var JOBS = ["baker", "coder", "guard", "medic", "pilot", "poet", "smith", "tutor"];
+  var JOB_PARTITIONS = [
+    [5, 4, 4, 3],
+    [4, 4, 4, 4],
+    [5, 4, 3, 2, 2],
+    [4, 4, 3, 3, 2],
+    [4, 3, 3, 3, 3]
+  ];
   var COLS = ["A", "B", "C", "D"];
   var PEOPLE = NAMES.map(function (name, i) {
     return {
@@ -37,6 +44,24 @@
   var ROW_MASK = [0x000f, 0x00f0, 0x0f00, 0xf000];
   var COL_MASK = [0x1111, 0x2222, 0x4444, 0x8888];
   var CORNER_MASK = (1 << 0) | (1 << 3) | (1 << 12) | (1 << 15);
+  var CENTER_MASK = (1 << 5) | (1 << 6) | (1 << 9) | (1 << 10);
+  var DIAG_MASKS = [
+    (1 << 0) | (1 << 5) | (1 << 10) | (1 << 15),
+    (1 << 3) | (1 << 6) | (1 << 9) | (1 << 12)
+  ];
+  var DIAG_NAMES = ["A1–D4", "D1–A4"];
+  var BETWEEN_LINES = [
+    { a: 0, b: 3, mask: (1 << 1) | (1 << 2) },
+    { a: 4, b: 7, mask: (1 << 5) | (1 << 6) },
+    { a: 8, b: 11, mask: (1 << 9) | (1 << 10) },
+    { a: 12, b: 15, mask: (1 << 13) | (1 << 14) },
+    { a: 0, b: 12, mask: (1 << 4) | (1 << 8) },
+    { a: 1, b: 13, mask: (1 << 5) | (1 << 9) },
+    { a: 2, b: 14, mask: (1 << 6) | (1 << 10) },
+    { a: 3, b: 15, mask: (1 << 7) | (1 << 11) },
+    { a: 0, b: 15, mask: (1 << 5) | (1 << 10) },
+    { a: 3, b: 12, mask: (1 << 6) | (1 << 9) }
+  ];
   // 4-bit connectedness: 1 iff no innocent (0) sits between two criminals (1).
   var CONN4 = [1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1];
   var NB_MASK = new Array(N);
@@ -170,7 +195,24 @@
       case "csame":
         return countBits(m & COL_MASK[clue.a]) === countBits(m & COL_MASK[clue.b]);
       case "job":
-        return countBits(m & JOB_MASK[clue.job]) === clue.k;
+        return countBits(m & (clue.mask != null ? clue.mask : JOB_MASK[clue.job])) === clue.k;
+      case "center":
+      case "diag":
+      case "betw":
+      case "jrow":
+      case "jcol":
+      case "jnb":
+        return countBits(m & clue.mask) === clue.k;
+      case "jobge":
+        return countBits(m & clue.mask) >= clue.k;
+      case "centev":
+      case "diagev":
+      case "jobev":
+        return (countBits(m & clue.mask) & 1) === 0;
+      case "jgt":
+        return countBits(m & clue.mask) > countBits(m & clue.mask2);
+      case "jsame":
+        return countBits(m & clue.mask) === countBits(m & clue.mask2);
       case "never":
         return false;
       case "always":
@@ -199,9 +241,56 @@
     return "There are at least " + k + " criminals" + where + ".";
   }
 
+  function buildCast(seed) {
+    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    var names = shuffle(NAMES.slice(), rng);
+    var part = JOB_PARTITIONS[Math.floor(rng() * JOB_PARTITIONS.length)];
+    var pool = shuffle(JOBS.slice(), rng);
+    var activeJobs = pool.slice(0, part.length);
+    var personJob = [];
+    var j, c, i;
+    for (j = 0; j < activeJobs.length; j++) {
+      for (c = 0; c < part[j]; c++) personJob.push(activeJobs[j]);
+    }
+    shuffle(personJob, rng);
+    var jobMask = {};
+    for (j = 0; j < activeJobs.length; j++) jobMask[activeJobs[j]] = 0;
+    var people = new Array(N);
+    for (i = 0; i < N; i++) {
+      jobMask[personJob[i]] |= 1 << i;
+      people[i] = {
+        name: names[i],
+        job: personJob[i],
+        row: (i / SIDE) | 0,
+        col: i % SIDE
+      };
+    }
+    return {
+      names: names,
+      jobs: activeJobs,
+      personJob: personJob,
+      jobMask: jobMask,
+      people: people
+    };
+  }
+
+  function defaultCast() {
+    return {
+      names: NAMES,
+      jobs: JOBS,
+      personJob: PERSON_JOB,
+      jobMask: JOB_MASK,
+      people: PEOPLE
+    };
+  }
+
   var CATALOG = null;
 
-  function buildCatalog() {
+  function buildCatalog(cast) {
+    var curCast = cast || defaultCast();
+    var names = curCast.names;
+    var activeJobs = curCast.jobs;
+    var jobMask = curCast.jobMask;
     var list = [];
     var texts = {};
     var sigs = {};
@@ -214,7 +303,11 @@
       list.push(clue);
     }
 
-    var k, r, c, i, j, nbCount, d, nb, a, b, job, plural;
+    function cap(s) {
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    var k, r, c, i, j, j2, nbCount, d, nb, a, b, job, job2, plural, plural2, mask, cnt;
     var plurals = {
       baker: "bakers",
       coder: "coders",
@@ -367,7 +460,7 @@
         a: i,
         k: 1,
         sig: "bit:" + i + ":1",
-        text: NAMES[i] + " is a criminal."
+        text: names[i] + " is a criminal."
       });
       add({
         family: "identity",
@@ -375,7 +468,7 @@
         a: i,
         k: 0,
         sig: "bit:" + i + ":0",
-        text: NAMES[i] + " is innocent."
+        text: names[i] + " is innocent."
       });
 
       nbCount = countBits(NB_MASK[i]);
@@ -384,14 +477,14 @@
         kind: "nn",
         a: i,
         sig: "nn:" + i,
-        text: "Every neighbor of " + NAMES[i] + " is innocent."
+        text: "Every neighbor of " + names[i] + " is innocent."
       });
       add({
         family: "neighbor",
         kind: "na",
         a: i,
         sig: "na:" + i,
-        text: "Every neighbor of " + NAMES[i] + " is a criminal."
+        text: "Every neighbor of " + names[i] + " is a criminal."
       });
       for (k = 1; k < nbCount; k++) {
         add({
@@ -400,7 +493,7 @@
           a: i,
           k: k,
           sig: "neq:" + i + ":" + k,
-          text: NAMES[i] + " has exactly " + k + " criminal neighbor" + (k === 1 ? "" : "s") + "."
+          text: names[i] + " has exactly " + k + " criminal neighbor" + (k === 1 ? "" : "s") + "."
         });
       }
       add({
@@ -408,7 +501,7 @@
         kind: "nev",
         a: i,
         sig: "nev:" + i,
-        text: NAMES[i] + " has an even number of criminal neighbors."
+        text: names[i] + " has an even number of criminal neighbors."
       });
 
       for (d = 0; d < DIRS.length; d++) {
@@ -421,7 +514,7 @@
           b: d,
           k: 1,
           sig: "orth:" + i + ":" + d + ":1",
-          text: "The person " + DIRS[d].prep + " " + NAMES[i] + " is a criminal."
+          text: "The person " + DIRS[d].prep + " " + names[i] + " is a criminal."
         });
         add({
           family: "ortho",
@@ -430,7 +523,7 @@
           b: d,
           k: 0,
           sig: "orth:" + i + ":" + d + ":0",
-          text: "The person " + DIRS[d].prep + " " + NAMES[i] + " is innocent."
+          text: "The person " + DIRS[d].prep + " " + names[i] + " is innocent."
         });
       }
     }
@@ -443,7 +536,7 @@
           a: a,
           b: b,
           sig: "bothc:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " are both criminals."
+          text: names[a] + " and " + names[b] + " are both criminals."
         });
         add({
           family: "pair",
@@ -451,7 +544,7 @@
           a: a,
           b: b,
           sig: "bothi:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " are both innocent."
+          text: names[a] + " and " + names[b] + " are both innocent."
         });
         add({
           family: "pair",
@@ -459,7 +552,7 @@
           a: a,
           b: b,
           sig: "one:" + a + ":" + b,
-          text: "Exactly one of " + NAMES[a] + " and " + NAMES[b] + " is a criminal."
+          text: "Exactly one of " + names[a] + " and " + names[b] + " is a criminal."
         });
         add({
           family: "pair",
@@ -467,7 +560,7 @@
           a: a,
           b: b,
           sig: "same:" + a + ":" + b,
-          text: NAMES[a] + " and " + NAMES[b] + " have the same role."
+          text: names[a] + " and " + names[b] + " have the same role."
         });
       }
     }
@@ -486,40 +579,256 @@
       });
     }
 
-    for (j = 0; j < JOBS.length; j++) {
-      job = JOBS[j];
-      plural = plurals[job];
+    // Center 2x2 clues
+    for (k = 0; k <= 4; k++) {
       add({
-        family: "job",
-        kind: "job",
-        job: job,
-        k: 2,
-        sig: "job:" + job + ":2",
-        text: "Both " + plural + " are criminals."
+        family: "spatial",
+        kind: "center",
+        k: k,
+        mask: CENTER_MASK,
+        size: 4,
+        sig: "center:" + k,
+        text: k === 4
+          ? "Everyone in the center 4 is a criminal."
+          : k === 0
+            ? "Everyone in the center 4 is innocent."
+            : exactlyPhrase(k, " in the center 4")
       });
+    }
+    add({
+      family: "spatial",
+      kind: "centev",
+      mask: CENTER_MASK,
+      size: 4,
+      sig: "centev",
+      text: "The center 4 has an even number of criminals."
+    });
+
+    // Main diagonal clues (A1-D4 and D1-A4)
+    for (d = 0; d < DIAG_MASKS.length; d++) {
+      for (k = 0; k <= 4; k++) {
+        add({
+          family: "spatial",
+          kind: "diag",
+          a: d,
+          k: k,
+          mask: DIAG_MASKS[d],
+          size: 4,
+          sig: "diag:" + d + ":" + k,
+          text: k === 4
+            ? "Everyone on the " + DIAG_NAMES[d] + " diagonal is a criminal."
+            : k === 0
+              ? "Everyone on the " + DIAG_NAMES[d] + " diagonal is innocent."
+              : exactlyPhrase(k, " on the " + DIAG_NAMES[d] + " diagonal")
+        });
+      }
       add({
-        family: "job",
-        kind: "job",
-        job: job,
+        family: "spatial",
+        kind: "diagev",
+        a: d,
+        mask: DIAG_MASKS[d],
+        size: 4,
+        sig: "diagev:" + d,
+        text: "The " + DIAG_NAMES[d] + " diagonal has an even number of criminals."
+      });
+    }
+
+    // Between clues (strictly 2 cells between endpoints on a row, col, or main diagonal)
+    for (i = 0; i < BETWEEN_LINES.length; i++) {
+      var line = BETWEEN_LINES[i];
+      add({
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
         k: 0,
-        sig: "job:" + job + ":0",
-        text: "Both " + plural + " are innocent."
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":0",
+        text: "Everyone between " + names[line.a] + " and " + names[line.b] + " is innocent."
       });
       add({
-        family: "job",
-        kind: "job",
-        job: job,
-        k: 1,
-        sig: "job:" + job + ":1",
-        text: "Exactly one " + job + " is a criminal."
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
+        k: 2,
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":2",
+        text: "Everyone between " + names[line.a] + " and " + names[line.b] + " is a criminal."
       });
+      add({
+        family: "spatial",
+        kind: "betw",
+        a: line.a,
+        b: line.b,
+        k: 1,
+        mask: line.mask,
+        size: 2,
+        sig: "betw:" + line.a + ":" + line.b + ":1",
+        text: "Exactly 1 criminal sits between " + names[line.a] + " and " + names[line.b] + "."
+      });
+    }
+
+    // Job count, at-least, and parity clues
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      mask = jobMask[job];
+      cnt = countBits(mask);
+      for (k = 0; k <= cnt; k++) {
+        add({
+          family: "job",
+          kind: "job",
+          job: job,
+          k: k,
+          mask: mask,
+          size: cnt,
+          sig: "job:" + job + ":" + k,
+          text: k === cnt
+            ? (cnt === 2 ? "Both " + plural + " are criminals." : "Every " + job + " is a criminal.")
+            : k === 0
+              ? (cnt === 2 ? "Both " + plural + " are innocent." : "Every " + job + " is innocent.")
+              : "Exactly " + k + " " + (k === 1 ? job : plural) + (k === 1 ? " is a criminal." : " are criminals.")
+        });
+      }
+      if (cnt >= 3) {
+        for (k = 1; k < cnt; k++) {
+          add({
+            family: "job",
+            kind: "jobge",
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jobge:" + job + ":" + k,
+            text: k === 1
+              ? "There is a criminal " + job + "."
+              : "At least " + k + " " + plural + " are criminals."
+          });
+        }
+        add({
+          family: "job",
+          kind: "jobev",
+          job: job,
+          mask: mask,
+          size: cnt,
+          sig: "jobev:" + job,
+          text: "There is an even number of criminal " + plural + "."
+        });
+      }
+    }
+
+    // Job-vs-job comparison clues
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      for (j2 = 0; j2 < activeJobs.length; j2++) {
+        if (j === j2) continue;
+        job2 = activeJobs[j2];
+        plural2 = plurals[job2];
+        add({
+          family: "jobcmp",
+          kind: "jgt",
+          job: job,
+          mask: jobMask[job],
+          mask2: jobMask[job2],
+          sig: "jgt:" + job + ":" + job2,
+          text: "There are more criminal " + plural + " than criminal " + plural2 + "."
+        });
+        if (j < j2) {
+          add({
+            family: "jobcmp",
+            kind: "jsame",
+            job: job,
+            mask: jobMask[job],
+            mask2: jobMask[job2],
+            sig: "jsame:" + job + ":" + job2,
+            text: cap(plural) + " and " + plural2 + " have the same number of criminals."
+          });
+        }
+      }
+    }
+
+    // Compound job x row / col / neighbor clues (only when >= 2 members match, avoiding blunt single-person reveals)
+    for (j = 0; j < activeJobs.length; j++) {
+      job = activeJobs[j];
+      plural = plurals[job];
+      for (r = 0; r < SIDE; r++) {
+        mask = ROW_MASK[r] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jrow",
+            a: r,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jrow:" + r + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " in row " + (r + 1) + " is a criminal."
+              : k === 0
+                ? "Every " + job + " in row " + (r + 1) + " is innocent."
+                : "Exactly " + k + " " + (k === 1 ? job : plural) + " in row " + (r + 1) + (k === 1 ? " is a criminal." : " are criminals.")
+          });
+        }
+      }
+      for (c = 0; c < SIDE; c++) {
+        mask = COL_MASK[c] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jcol",
+            a: c,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jcol:" + c + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " in column " + COLS[c] + " is a criminal."
+              : k === 0
+                ? "Every " + job + " in column " + COLS[c] + " is innocent."
+                : "Exactly " + k + " " + (k === 1 ? job : plural) + " in column " + COLS[c] + (k === 1 ? " is a criminal." : " are criminals.")
+          });
+        }
+      }
+      for (i = 0; i < N; i++) {
+        mask = NB_MASK[i] & jobMask[job];
+        cnt = countBits(mask);
+        if (cnt < 2) continue;
+        for (k = 0; k <= cnt; k++) {
+          add({
+            family: "jobgeo",
+            kind: "jnb",
+            a: i,
+            job: job,
+            k: k,
+            mask: mask,
+            size: cnt,
+            sig: "jnb:" + i + ":" + job + ":" + k,
+            text: k === cnt
+              ? "Every " + job + " neighboring " + names[i] + " is a criminal."
+              : k === 0
+                ? "Every " + job + " neighboring " + names[i] + " is innocent."
+                : names[i] + " has exactly " + k + " criminal " + job + " neighbor" + (k === 1 ? "." : "s.")
+          });
+        }
+      }
     }
 
     return list;
   }
 
-  function catalog() {
-    if (!CATALOG) CATALOG = buildCatalog();
+  function catalog(cast) {
+    if (cast) return buildCatalog(cast);
+    if (!CATALOG) CATALOG = buildCatalog(defaultCast());
     return CATALOG;
   }
 
@@ -701,8 +1010,8 @@
     return replay(puzzle, solution, function (options) { return options[0]; });
   }
 
-  function buildBanks(rng, solution, allowDirect) {
-    var all = catalog();
+  function buildBanks(rng, solution, allowDirect, allClues) {
+    var all = allClues || catalog();
     var banks = [];
     var p, innocent, groups, g, clue, fam, copy, take, bank, i;
     for (p = 0; p < N; p++) {
@@ -726,8 +1035,8 @@
         if (!Object.prototype.hasOwnProperty.call(groups, fam)) continue;
         copy = groups[fam].slice();
         shuffle(copy, rng);
-        take = fam === "pair" ? 6
-          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" ? 4
+        take = fam === "pair" ? 5
+          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" || fam === "connect" || fam === "spatial" || fam === "jobcmp" || fam === "jobgeo" ? 4
           : fam === "job" || fam === "corner" || fam === "total" ? 3
           : fam === "pair_direct" ? 1
           : 2;
@@ -896,7 +1205,7 @@
           else if (allowSetup) score -= 50;
         }
         if (((solution >>> person) & 1) === 1) score += 18;
-        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner") score += 16;
+        if (clue.family === "connect" || clue.family === "compare" || clue.family === "parity" || clue.family === "corner" || clue.family === "spatial" || clue.family === "jobcmp" || clue.family === "jobgeo") score += 16;
         if (!best || score > best.score) {
           best = { person: person, clue: clue, possible: next, gain: gain, selfForced: selfForced, score: score };
         }
@@ -914,8 +1223,8 @@
     if (clue.family === "identity" || clue.family === "ortho") return true;
     if (!innocent) return false;
     if (clue.kind === "bothc" || clue.kind === "bothi" || clue.kind === "nn" || clue.kind === "na") return true;
-    if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner") && (clue.k === 0 || clue.k === 4)) return true;
-    if (clue.kind === "job" && (clue.k === 0 || clue.k === 2)) return true;
+    if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner" || clue.kind === "center" || clue.kind === "diag") && (clue.k === 0 || clue.k === 4)) return true;
+    if ((clue.kind === "job" || clue.kind === "betw" || clue.kind === "jrow" || clue.kind === "jcol" || clue.kind === "jnb") && (clue.k === 0 || clue.k === clue.size)) return true;
     return false;
   }
 
@@ -979,7 +1288,7 @@
             }
           }
           if (blunt) score -= multiPref ? 45 : 20;
-          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect") score += 16;
+          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor" || cand.family === "connect" || cand.family === "spatial" || cand.family === "jobcmp" || cand.family === "jobgeo") score += 16;
           else if (cand.kind === "one" || cand.kind === "same" || cand.family === "job") score += 10;
           if (!best || score > best.score) best = { clue: cand, next: next, nk: nk, score: score };
         }
@@ -1014,7 +1323,7 @@
     pops.push({ after: solvedCount, person: pop.person });
   }
 
-  function tryOnce(rng, plan) {
+  function tryOnce(rng, plan, allClues) {
     var solution = 0;
     var idx = [];
     var i;
@@ -1024,7 +1333,7 @@
     if (countBits(solution) !== plan.liars) return null;
     if (countBits(solution) === 0 || countBits(solution) === N) return null;
 
-    var banks = buildBanks(rng, solution, plan.identity);
+    var banks = buildBanks(rng, solution, plan.identity, allClues);
     for (i = 0; i < N; i++) if (!banks[i].length) return null;
 
     var opening = findFaceUp(rng, banks, solution, plan.maxOpen || 4, !!plan.multi);
@@ -1169,7 +1478,7 @@
     };
   }
 
-  function fallback(seed, liars) {
+  function fallback(seed, liars, allClues) {
     var relax, rng, built;
     for (relax = 0; relax < 10; relax++) {
       rng = mulberry32((seed ^ 0x51f15e ^ (relax * 97)) >>> 0);
@@ -1180,7 +1489,7 @@
         identity: true,
         pops: relax % 2 === 0 ? 1 : 0,
         asides: 3
-      });
+      }, allClues);
       if (built) {
         built.fallback = true;
         return built;
@@ -1210,13 +1519,18 @@
     };
   }
 
-  function packagePuzzle(built, seed, meta, opts) {
+  function packagePuzzle(built, seed, cast, meta, opts) {
     var puzzle = {
       version: VERSION,
       seed: seed,
       ymd: ymdFromSeed(seed),
       label: labelFromSeed(seed),
       weekday: weekdayFromSeed(seed),
+      names: cast.names.slice(),
+      jobs: cast.jobs.slice(),
+      people: cast.people.map(function (p) {
+        return { name: p.name, job: p.job, row: p.row, col: p.col };
+      }),
       faceUp: built.puzzle.faceUp.slice(),
       pops: built.puzzle.pops.map(function (pop) {
         return { after: pop.after, person: pop.person };
@@ -1230,6 +1544,9 @@
           b: c.b,
           k: c.k,
           job: c.job,
+          mask: c.mask,
+          mask2: c.mask2,
+          size: c.size,
           sig: c.sig,
           text: c.text
         };
@@ -1260,6 +1577,8 @@
   function generate(seed, opts) {
     seed = seed >>> 0;
     var plan = planForSeed(seed);
+    var cast = buildCast(seed);
+    var allClues = buildCatalog(cast);
     var t0 = Date.now();
     var attempts = 0;
     var relax;
@@ -1278,10 +1597,10 @@
       var a;
       for (a = 0; a < 18; a++) {
         attempts++;
-        var built = tryOnce(rng, tuned);
+        var built = tryOnce(rng, tuned, allClues);
         if (!built) continue;
         if (!canPlay(built.puzzle, built.solution)) continue;
-        return packagePuzzle(built, seed, {
+        return packagePuzzle(built, seed, cast, {
           attempts: attempts,
           relax: relax,
           ms: Date.now() - t0,
@@ -1289,11 +1608,11 @@
         }, opts);
       }
     }
-    var fb = fallback(seed, plan.liars);
-    if (!fb || !canPlay(packagePuzzle(fb, seed, {}, { debug: true }), fb.solution)) {
+    var fb = fallback(seed, plan.liars, allClues);
+    if (!fb || !canPlay(packagePuzzle(fb, seed, cast, {}, { debug: true }), fb.solution)) {
       throw new Error("Clues by Kellen failed to build a puzzle");
     }
-    return packagePuzzle(fb, seed, {
+    return packagePuzzle(fb, seed, cast, {
       attempts: attempts,
       relax: "fallback",
       ms: Date.now() - t0,
@@ -1391,6 +1710,7 @@
       case "nn":
       case "na":
       case "orth":
+      case "jnb":
         return 1 << clue.a;
       case "bothc":
       case "bothi":
@@ -1398,7 +1718,19 @@
       case "same":
         return (1 << clue.a) | (1 << clue.b);
       case "job":
-        return JOB_MASK[clue.job] || 0;
+      case "jobge":
+      case "jobev":
+      case "jrow":
+      case "jcol":
+      case "center":
+      case "centev":
+      case "diag":
+      case "diagev":
+      case "betw":
+        return clue.mask != null ? clue.mask : (JOB_MASK[clue.job] || 0);
+      case "jgt":
+      case "jsame":
+        return (clue.mask || 0) | (clue.mask2 || 0);
       case "corner":
         return CORNER_MASK;
       default:
