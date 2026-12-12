@@ -83,10 +83,19 @@
   function clueHtml(text) {
     var safe = esc(text);
     var names = Clues.NAMES.slice().sort(function (a, b) { return b.length - a.length; });
-    var re = new RegExp("\\b(" + names.join("|") + ")\\b", "g");
-    return safe.replace(re, function (name) {
-      var i = Clues.NAMES.indexOf(name);
-      return '<button type="button" class="who-link" data-i="' + i + '">' + esc(name) + "</button>";
+    var jobs = Clues.JOBS.map(function (j) { return j + "s?"; });
+    var re = new RegExp("\\b(" + names.join("|") + "|" + jobs.join("|") + ")\\b", "gi");
+    return safe.replace(re, function (word) {
+      var i = Clues.NAMES.indexOf(word);
+      if (i >= 0) {
+        return '<button type="button" class="who-link" data-i="' + i + '">' + esc(word) + "</button>";
+      }
+      var lower = word.toLowerCase();
+      var base = lower.charAt(lower.length - 1) === "s" ? lower.slice(0, -1) : lower;
+      if (Clues.JOBS.indexOf(base) >= 0) {
+        return '<button type="button" class="job-link" data-job="' + esc(base) + '">' + esc(word) + "</button>";
+      }
+      return word;
     });
   }
 
@@ -573,10 +582,28 @@
     }, 580);
   }
 
+  function bounceJob(job) {
+    if (!state || !job) return;
+    for (var i = 0; i < N; i++) {
+      if (Clues.PEOPLE[i].job !== job) continue;
+      var card = boardEl.querySelector ? boardEl.querySelector('.card[data-i="' + i + '"]') : null;
+      if (!card) continue;
+      if (flashTimers["b:" + i]) clearTimeout(flashTimers["b:" + i]);
+      card.classList.remove("bounce");
+      void card.offsetWidth;
+      card.classList.add("bounce");
+      (function (el, key) {
+        flashTimers[key] = setTimeout(function () {
+          el.classList.remove("bounce");
+          delete flashTimers[key];
+        }, 620);
+      })(card, "b:" + i);
+    }
+  }
+
   function toggleJob(job) {
     if (!state || !job) return;
-    state.hlJob = state.hlJob === job ? null : job;
-    render();
+    bounceJob(job);
   }
 
   function setPin(i, slot, color) {
@@ -1067,6 +1094,11 @@
       flashCard(Number(link.dataset.i));
       return;
     }
+    var jobLink = e.target.closest(".job-link");
+    if (jobLink && jobLink.dataset.job) {
+      bounceJob(jobLink.dataset.job);
+      return;
+    }
     var statement = e.target.closest(".statement");
     if (statement) {
       toggleDim(Number(statement.dataset.dim));
@@ -1078,10 +1110,10 @@
     var idx = Number(head.dataset.i);
     if (jobEl && jobEl.dataset.job) {
       var now = Date.now();
-      if (lastJobClick.job === jobEl.dataset.job && now - lastJobClick.at < 420) {
+      if (lastJobClick.job === jobEl.dataset.job && now - lastJobClick.at < 450) {
         if (jobClickTimer) { clearTimeout(jobClickTimer); jobClickTimer = 0; }
         lastJobClick = { job: "", at: 0 };
-        toggleJob(jobEl.dataset.job);
+        bounceJob(jobEl.dataset.job);
         return;
       }
       lastJobClick = { job: jobEl.dataset.job, at: now };
@@ -1090,7 +1122,7 @@
         jobClickTimer = setTimeout(function () {
           jobClickTimer = 0;
           openVerdict(idx);
-        }, 220);
+        }, 320);
         return;
       }
       flashCard(idx);

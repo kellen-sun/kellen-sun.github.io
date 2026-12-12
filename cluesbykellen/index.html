@@ -416,6 +416,10 @@
     .card.flash {
       animation: card-flash 0.55s ease;
     }
+    .card.bounce {
+      animation: card-bounce 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 4;
+    }
     .card.hl-ref {
       box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 48%, transparent);
     }
@@ -434,8 +438,15 @@
       100% { box-shadow: 0 0 0 0 transparent, inset 0 0 0 0 transparent; }
     }
 
+    @keyframes card-bounce {
+      0% { transform: translateY(0) scale(1); box-shadow: 0 0 0 2px var(--fg), inset 0 0 0 1.5px var(--fg); }
+      28% { transform: translateY(-5px) scale(1.03); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16), 0 0 0 2px var(--fg); }
+      58% { transform: translateY(1px) scale(0.99); box-shadow: 0 0 0 2px var(--fg); }
+      100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 transparent; }
+    }
+
     .card:focus-visible, .tool:focus-visible, .choice:focus-visible,
-    .who-link:focus-visible, .pin:focus-visible, .pin-opt:focus-visible,
+    .who-link:focus-visible, .job-link:focus-visible, .pin:focus-visible, .pin-opt:focus-visible,
     .share:focus-visible, .close:focus-visible {
       outline: 2px solid var(--fg);
       outline-offset: 2px;
@@ -458,7 +469,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .action.shake, .verdict-dialog.shake, .card.popped, .card.flash { animation: none; }
+      .action.shake, .verdict-dialog.shake, .card.popped, .card.flash, .card.bounce { animation: none; }
     }
 
     .note {
@@ -478,7 +489,8 @@
 
     .verdict { margin: 0.15rem 0 0.35rem; font-style: italic; }
 
-    .who-link {
+    .who-link,
+    .job-link {
       background: none;
       border: 0;
       padding: 0;
@@ -486,7 +498,8 @@
       cursor: pointer;
     }
 
-    .who-link:hover { border-bottom-color: var(--fg); }
+    .who-link:hover,
+    .job-link:hover { border-bottom-color: var(--fg); }
 
     .verdict-dialog {
       max-width: 21rem;
@@ -699,8 +712,8 @@
     <p>The sentence is simply false.</p>
     <ul>
       <li>“Exactly 2” means the count is not 2.</li>
-      <li>“Casey is a criminal” means Casey is innocent.</li>
-      <li>“Avery and Blake have the same role” means one is innocent and one is a criminal.</li>
+      <li>“Bill is a criminal” means Bill is innocent.</li>
+      <li>“Avery and Bennie have the same role” means one is innocent and one is a criminal.</li>
       <li>“All criminals in row 2 are connected” means at least two criminals in row 2 are separated by an innocent.</li>
       <li>“Everyone in row 3 is innocent” means someone in that row is a criminal.</li>
       <li>“Both bakers are criminals” means at least one baker is innocent.</li>
