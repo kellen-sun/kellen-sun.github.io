@@ -66,21 +66,50 @@
     });
   }
 
+  function solvedCount(st) {
+    var n = 0;
+    var i;
+    for (i = 0; i < N; i++) if (st.marks[i]) n++;
+    return n;
+  }
+
+  function absorbPops(st) {
+    var solved = solvedCount(st);
+    var pops = st.puzzle.pops || [];
+    var i, pop, clue, who;
+    who = null;
+    for (i = 0; i < pops.length; i++) {
+      pop = pops[i];
+      if (solved < pop.after) continue;
+      if (st.visible[pop.person] || st.marks[pop.person]) continue;
+      clue = st.puzzle.clues[pop.person];
+      if (!clue || clue.aside) continue;
+      st.visible[pop.person] = true;
+      st.possible = Clues.applyBiconditional(st.possible, pop.person, clue);
+      who = pop.person;
+    }
+    return who;
+  }
+
   function fresh(puzzle) {
     var marks = [];
+    var visible = {};
+    var face = puzzle.faceUp || [];
     var i;
-    for (i = 0; i < N; i++) marks.push(i === puzzle.start ? "innocent" : null);
+    for (i = 0; i < N; i++) marks.push(null);
+    for (i = 0; i < face.length; i++) visible[face[i]] = true;
     return {
       puzzle: puzzle,
-      possible: Clues.initialPossible(puzzle),
+      possible: Clues.openingPossible(puzzle),
       marks: marks,
+      visible: visible,
       order: [],
       mistakes: 0,
       nudges: 0,
       nudgeTarget: null,
       nudgeLevel: 0,
       dimmed: {},
-      selected: puzzle.start,
+      selected: null,
       started: false,
       running: false,
       elapsedBase: 0,
