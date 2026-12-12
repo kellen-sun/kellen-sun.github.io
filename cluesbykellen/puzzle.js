@@ -1501,7 +1501,7 @@
         (pureMultiOpen ? 7 : 0)
       ))
     );
-    var tier = score >= 74 ? "Diabolical" : score >= 56 ? "Tricky" : score >= 38 ? "Moderate" : "Gentle";
+    var tier = score >= 74 ? "Diabolical" : score >= 56 ? "Tough" : score >= 38 ? "Moderate" : "Gentle";
     return {
       score: score,
       tier: tier,

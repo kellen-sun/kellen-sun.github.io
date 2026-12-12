@@ -23,9 +23,9 @@
   var pinDrag = null;
   var suppressPinClickUntil = 0;
   var state = null;
-  var PIN_ORDER = ["", "r", "g", "b", "y", "p"];
-  var PIN_CHOICES = ["r", "g", "b", "y", "p", ""];
-  var PIN_LABELS = { "": "clear tag", r: "red tag", g: "green tag", b: "blue tag", y: "yellow tag", p: "purple tag" };
+  var PIN_ORDER = ["", "g", "r", "y", "b", "p"];
+  var PIN_CHOICES = ["g", "r", "y", "b", "p", ""];
+  var PIN_LABELS = { "": "clear tag", g: "green tag", r: "red tag", y: "yellow tag", b: "blue tag", p: "purple tag" };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -38,11 +38,11 @@
   }
 
   function storageSet(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) {}
+    try { localStorage.setItem(key, value); } catch (e) { }
   }
 
   function storageDel(key) {
-    try { localStorage.removeItem(key); } catch (e) {}
+    try { localStorage.removeItem(key); } catch (e) { }
   }
 
   function validYmd(s) {
@@ -451,7 +451,7 @@
     if (!state || !state.won || !winEl) return;
     renderWin();
     if (!winEl.open && winEl.showModal) {
-      try { winEl.showModal(); } catch (e) {}
+      try { winEl.showModal(); } catch (e) { }
     }
   }
 
@@ -892,7 +892,7 @@
     render();
     if (!storageGet("cluesbykellen:seen")) {
       storageSet("cluesbykellen:seen", "1");
-      try { openHelp(); } catch (e) {}
+      try { openHelp(); } catch (e) { }
     }
   }
 

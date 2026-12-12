@@ -18,21 +18,21 @@
       --muted: #6f675f;
       --card: #fffcf7;
       --line: #ddd6ca;
-      /* High-contrast, red-green colorblind-friendly pair (cool teal-emerald vs vermilion-coral) */
-      --inn: #d6f2ec;
-      --inn-ink: #04624c;
-      --inn-line: #49b69c;
-      --crim: #fde1d6;
-      --crim-ink: #9e220c;
-      --crim-line: #e06b4f;
-      --stamp: #b42318;
-      --hl-job: #b45309;
-      --hint: #2563eb;
-      --pin-r: #dc2626;
-      --pin-g: #009e73;
-      --pin-b: #2563eb;
-      --pin-y: #eab308;
-      --pin-p: #9333ea;
+      /* Shared tag & role accents across light and dark modes */
+      --pin-g: #00ff22;
+      --pin-r: #ff5a36;
+      --pin-y: #faff16;
+      --pin-b: #73d8fa;
+      --pin-p: #7c0099;
+      --inn: color-mix(in srgb, var(--pin-g) 15%, var(--card));
+      --inn-ink: #15803d;
+      --inn-line: color-mix(in srgb, var(--pin-g) 62%, var(--line));
+      --crim: color-mix(in srgb, var(--pin-r) 16%, var(--card));
+      --crim-ink: #b93815;
+      --crim-line: color-mix(in srgb, var(--pin-r) 65%, var(--line));
+      --stamp: #d9381e;
+      --hl-job: #eab308;
+      --hint: #73d8fa;
     }
 
     html.dark {
@@ -42,20 +42,9 @@
       --muted: #a39b90;
       --card: #1c1b18;
       --line: #34322c;
-      --inn: #0f2f29;
-      --inn-ink: #6ee7d2;
-      --inn-line: #2aa38d;
-      --crim: #3c1811;
-      --crim-ink: #ffb49e;
-      --crim-line: #d95d43;
-      --stamp: #ff8066;
-      --hl-job: #f59e0b;
-      --hint: #60a5fa;
-      --pin-r: #ff5a36;
-      --pin-g: #2dd4bf;
-      --pin-b: #60a5fa;
-      --pin-y: #facc15;
-      --pin-p: #c084fc;
+      --inn-ink: #4ade80;
+      --crim-ink: #ff7a5c;
+      --stamp: #ff5a36;
     }
 
     * { box-sizing: border-box; }
@@ -251,10 +240,10 @@
     .pin:hover .pin-dot { transform: scale(1.2); }
 
     .pin[data-color="r"] .pin-dot { background: var(--pin-r); border-color: var(--pin-r); opacity: 1; }
-    .pin[data-color="g"] .pin-dot { background: var(--pin-g); border-color: var(--pin-g); opacity: 1; }
-    .pin[data-color="b"] .pin-dot { background: var(--pin-b); border-color: var(--pin-b); opacity: 1; }
-    .pin[data-color="y"] .pin-dot { background: var(--pin-y); border-color: var(--pin-y); opacity: 1; }
-    .pin[data-color="p"] .pin-dot { background: var(--pin-p); border-color: var(--pin-p); opacity: 1; }
+    .pin[data-color="g"] .pin-dot { background: var(--pin-g); border-color: color-mix(in srgb, var(--pin-g) 75%, var(--fg)); opacity: 1; }
+    .pin[data-color="b"] .pin-dot { background: var(--pin-b); border-color: color-mix(in srgb, var(--pin-b) 75%, var(--fg)); opacity: 1; }
+    .pin[data-color="y"] .pin-dot { background: var(--pin-y); border-color: color-mix(in srgb, var(--pin-y) 65%, var(--fg)); opacity: 1; }
+    .pin[data-color="p"] .pin-dot { background: var(--pin-p); border-color: color-mix(in srgb, var(--pin-p) 80%, var(--fg)); opacity: 1; }
 
     .pin-menu {
       position: absolute;
