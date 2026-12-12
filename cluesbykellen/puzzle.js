@@ -10,7 +10,7 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 2;
+  var VERSION = 3;
   var NAMES = [
     "Avery", "Blake", "Casey", "Drew",
     "Ellis", "Finley", "Gray", "Harper",
@@ -36,6 +36,7 @@
 
   var ROW_MASK = [0x000f, 0x00f0, 0x0f00, 0xf000];
   var COL_MASK = [0x1111, 0x2222, 0x4444, 0x8888];
+  var CORNER_MASK = (1 << 0) | (1 << 3) | (1 << 12) | (1 << 15);
   var NB_MASK = new Array(N);
   var ORTHO = new Array(N);
   var JOB_MASK = {};
@@ -130,6 +131,8 @@
         return ((m >>> clue.a) & 1) === clue.k;
       case "neq":
         return countBits(m & NB_MASK[clue.a]) === clue.k;
+      case "nev":
+        return (countBits(m & NB_MASK[clue.a]) & 1) === 0;
       case "nn":
         return (m & NB_MASK[clue.a]) === 0;
       case "na":
@@ -142,6 +145,10 @@
         return ((m >>> clue.a) & 1) === 0 && ((m >>> clue.b) & 1) === 0;
       case "one":
         return (((m >>> clue.a) ^ (m >>> clue.b)) & 1) === 1;
+      case "same":
+        return (((m >>> clue.a) ^ (m >>> clue.b)) & 1) === 0;
+      case "corner":
+        return countBits(m & CORNER_MASK) === clue.k;
       case "rgt":
         return countBits(m & ROW_MASK[clue.a]) > countBits(m & ROW_MASK[clue.b]);
       case "cgt":
@@ -207,7 +214,7 @@
       tutor: "tutors"
     };
 
-    for (k = 0; k <= N; k++) {
+    for (k = 0; k <= 8; k++) {
       add({
         family: "total",
         kind: "tot",
@@ -370,6 +377,13 @@
           text: NAMES[i] + " has exactly " + k + " criminal neighbor" + (k === 1 ? "" : "s") + "."
         });
       }
+      add({
+        family: "parity",
+        kind: "nev",
+        a: i,
+        sig: "nev:" + i,
+        text: NAMES[i] + " has an even number of criminal neighbors."
+      });
 
       for (d = 0; d < DIRS.length; d++) {
         nb = ORTHO[i][d];
@@ -421,7 +435,29 @@
           sig: "one:" + a + ":" + b,
           text: "Exactly one of " + NAMES[a] + " and " + NAMES[b] + " is a criminal."
         });
+        add({
+          family: "pair",
+          kind: "same",
+          a: a,
+          b: b,
+          sig: "same:" + a + ":" + b,
+          text: NAMES[a] + " and " + NAMES[b] + " have the same role."
+        });
       }
+    }
+
+    for (k = 0; k <= 4; k++) {
+      add({
+        family: "corner",
+        kind: "corner",
+        k: k,
+        sig: "corner:" + k,
+        text: k === 4
+          ? "Every corner is a criminal."
+          : k === 0
+            ? "Every corner is innocent."
+            : exactlyPhrase(k, " in the corners")
+      });
     }
 
     for (j = 0; j < JOBS.length; j++) {
@@ -662,7 +698,7 @@
     return replay(puzzle, solution, function (options) { return options[0]; });
   }
 
-  function buildBanks(rng, solution, allowIdentity) {
+  function buildBanks(rng, solution, allowDirect) {
     var all = catalog();
     var banks = [];
     var p, innocent, groups, g, clue, fam, copy, take, bank, i;
@@ -671,11 +707,14 @@
       groups = {};
       for (g = 0; g < all.length; g++) {
         clue = all[g];
-        if (clue.family === "identity" && !allowIdentity) continue;
+        if ((clue.family === "identity" || clue.family === "ortho") && !allowDirect) continue;
         if (clue.family === "identity" && clue.a === p) continue;
         if (clue.kind === "orth" && ORTHO[clue.a][clue.b] === p) continue;
         if (holds(clue, solution) !== innocent) continue;
         fam = clue.family;
+        if (fam === "pair" && (clue.kind === "bothc" || clue.kind === "bothi") && innocent) {
+          fam = "pair_direct";
+        }
         if (!groups[fam]) groups[fam] = [];
         groups[fam].push(clue);
       }
@@ -684,7 +723,11 @@
         if (!Object.prototype.hasOwnProperty.call(groups, fam)) continue;
         copy = groups[fam].slice();
         shuffle(copy, rng);
-        take = fam === "pair" ? 5 : fam === "identity" ? 4 : 3;
+        take = fam === "pair" ? 6
+          : fam === "row" || fam === "col" || fam === "neighbor" || fam === "compare" || fam === "parity" ? 4
+          : fam === "job" || fam === "corner" || fam === "total" ? 3
+          : fam === "pair_direct" ? 1
+          : 2;
         for (i = 0; i < copy.length && i < take; i++) bank.push(copy[i]);
       }
       shuffle(bank, rng);
@@ -693,44 +736,84 @@
     return banks;
   }
 
+  function masksForKnown(knownMask, solution) {
+    var fixed = solution & knownMask;
+    var free = [];
+    var i, total, k, m, b;
+    for (i = 0; i < N; i++) if (!(knownMask & (1 << i))) free.push(i);
+    total = 1 << free.length;
+    var out = new Array(total);
+    for (k = 0; k < total; k++) {
+      m = fixed;
+      for (b = 0; b < free.length; b++) {
+        if (k & (1 << b)) m |= 1 << free[b];
+      }
+      out[k] = m;
+    }
+    return out;
+  }
+
   function chosenHas(list, person) {
     var i;
     for (i = 0; i < list.length; i++) if (list[i].person === person) return true;
     return false;
   }
 
-  function findFaceUp(rng, banks, solution, maxKnown) {
+  function findFaceUp(rng, banks, solution, maxKnown, multiOnly) {
     var people = [];
     var i;
     for (i = 0; i < N; i++) people.push(i);
-    var attempt, step, placed, person, clue, next, pi, ci, tries, knownCount, n, lie, outside, split;
-    for (attempt = 0; attempt < 28; attempt++) {
+    var all = allMasks();
+    var soloCache = {};
+    function isSoloForcer(person, clue) {
+      var key = person + ":" + clue.sig;
+      if (Object.prototype.hasOwnProperty.call(soloCache, key)) return soloCache[key];
+      var s = applyBiconditional(all, person, clue);
+      var forced = countBits(knownSplit(s).known) > 0;
+      soloCache[key] = forced;
+      return forced;
+    }
+    var attempt, strictMulti, step, placed, person, clue, next, pi, ci, tries, knownCount, n, lie, outside, split;
+    for (attempt = 0; attempt < 18; attempt++) {
+      strictMulti = multiOnly ? attempt < 8 : attempt < 4;
       shuffle(people, rng);
-      var possible = allMasks();
+      var possible = all;
       var chosen = [];
       var used = {};
+      var touched = 0;
       var success = false;
       for (step = 0; step < 3; step++) {
         placed = false;
         tries = 0;
-        for (pi = 0; pi < people.length && tries < 12; pi++) {
+        for (pi = 0; pi < people.length && tries < 10; pi++) {
           person = people[pi];
           if (chosenHas(chosen, person)) continue;
           if (!banks[person].length) continue;
           tries++;
           var bank = banks[person].slice();
           shuffle(bank, rng);
-          for (ci = 0; ci < bank.length && ci < 6; ci++) {
+          for (ci = 0; ci < bank.length && ci < 7; ci++) {
             clue = bank[ci];
             if (used[clue.sig] || used[clue.text]) continue;
+            if (strictMulti && (clue.family === "identity" || clue.family === "ortho")) continue;
+            var scope = clueTargets(clue) | (1 << person);
+            if (strictMulti && step > 0 && (scope & touched) === 0) continue;
             next = applyBiconditional(possible, person, clue);
             if (!next.length) continue;
+            if (next.length >= possible.length * 0.92) continue;
             knownCount = countBits(knownSplit(next).known);
             if (knownCount > maxKnown) continue;
-            if (step > 0 && knownCount < 1) continue;
+            if (strictMulti) {
+              if (step === 0 && knownCount > 0) continue;
+              if (step === 2 && knownCount < 1) continue;
+              if (step > 0 && knownCount > 0 && isSoloForcer(person, clue)) continue;
+            } else {
+              if (step > 0 && knownCount < 1) continue;
+            }
             chosen.push({ person: person, clue: clue });
             used[clue.sig] = 1;
             used[clue.text] = 1;
+            touched |= scope;
             possible = next;
             placed = true;
             break;
@@ -740,7 +823,7 @@
         if (!placed) break;
         if (step >= 1 && countBits(knownSplit(possible).known) >= 1) {
           success = true;
-          if (rng() < 0.6) break;
+          if (strictMulti || rng() < 0.65) break;
         }
       }
       if (!success) continue;
@@ -756,7 +839,7 @@
       for (n = 0; n < chosen.length; n++) {
         if (((solution >>> chosen[n].person) & 1) === 1) lie = true;
       }
-      if (!lie && attempt < 12) continue;
+      if (!lie && attempt < 14) continue;
       return { chosen: chosen, possible: possible, used: used };
     }
     return null;
@@ -830,11 +913,22 @@
     return applyType(possible, person, type, clue);
   }
 
-  function pickFrontier(frontier, banks, possible, solution, used, rng, maxNew) {
+  function isBluntClue(clue, innocent) {
+    if (clue.family === "identity" || clue.family === "ortho") return true;
+    if (!innocent) return false;
+    if (clue.kind === "bothc" || clue.kind === "bothi" || clue.kind === "nn" || clue.kind === "na") return true;
+    if ((clue.kind === "req" || clue.kind === "ceq" || clue.kind === "corner") && (clue.k === 0 || clue.k === 4)) return true;
+    if (clue.kind === "job" && (clue.k === 0 || clue.k === 2)) return true;
+    return false;
+  }
+
+  function pickFrontier(frontier, banks, possible, solution, used, rng, maxNew, multiPref) {
     var before = knownSplit(possible).known;
+    var beforeCount = countBits(before);
+    var marksOnly = beforeCount >= 6 ? masksForKnown(before, solution) : null;
     var attempt, allowLoose, order, local, chosen, cur, curKnown, failed, pi, person, clue;
-    for (attempt = 0; attempt < 16; attempt++) {
-      allowLoose = attempt >= 10;
+    for (attempt = 0; attempt < 18; attempt++) {
+      allowLoose = attempt >= 12;
       order = frontier.slice();
       shuffle(order, rng);
       local = {};
@@ -845,6 +939,9 @@
       failed = false;
       for (pi = 0; pi < order.length; pi++) {
         person = order[pi];
+        var innocent = ((solution >>> person) & 1) === 0;
+        var isLast = pi === order.length - 1;
+        var needGainNow = isLast && countBits(curKnown & ~before & 0xffff) === 0 && countBits(curKnown) < N;
         var candidates = [];
         var bi;
         for (bi = 0; bi < banks[person].length; bi++) {
@@ -854,7 +951,7 @@
         }
         shuffle(candidates, rng);
         var best = null;
-        var limit = Math.min(candidates.length, 8);
+        var limit = Math.min(candidates.length, 12);
         var ci;
         for (ci = 0; ci < limit; ci++) {
           var cand = candidates[ci];
@@ -864,8 +961,29 @@
           var g = countBits(nk & ~curKnown & 0xffff);
           if (g > maxNew && !allowLoose) continue;
           var done = countBits(curKnown) === N;
-          if (g === 0 && !done && !allowLoose) continue;
-          var score = (g === 0 ? 0 : 100 + g * 10) + (cand.family === "identity" ? 0 : 8);
+          if (g === 0) {
+            if (needGainNow && !allowLoose) continue;
+            if (!done && !allowLoose && next.length > cur.length * 0.82) continue;
+          }
+          var blunt = isBluntClue(cand, innocent);
+          var score = 0;
+          if (g === 0) {
+            // Setup clue that narrows possibilities for the next speaker to intersect with
+            var shrink = cur.length ? 1 - (next.length / cur.length) : 0;
+            score = (multiPref && !isLast ? 125 : 70) + shrink * 35;
+          } else {
+            score = 110 - Math.max(0, g - 2) * 14;
+            if (marksOnly) {
+              var soloNext = applySolution(marksOnly, person, cand, solution);
+              var soloG = countBits(knownSplit(soloNext).known & ~before & 0xffff);
+              if (soloG === 0) score += multiPref ? 95 : 55;
+              else if (g > soloG) score += 35;
+              else if (multiPref) score -= 25;
+            }
+          }
+          if (blunt) score -= multiPref ? 45 : 20;
+          if (cand.family === "compare" || cand.family === "parity" || cand.family === "corner" || cand.family === "neighbor") score += 14;
+          else if (cand.kind === "one" || cand.kind === "same" || cand.family === "job") score += 10;
           if (!best || score > best.score) best = { clue: cand, next: next, nk: nk, score: score };
         }
         if (!best) {
@@ -879,7 +997,7 @@
         curKnown = best.nk;
       }
       if (failed) continue;
-      if (countBits(curKnown & ~before & 0xffff) < 1 && countBits(before) !== N) continue;
+      if (countBits(curKnown & ~before & 0xffff) < 1 && beforeCount !== N) continue;
       return { clues: chosen, possible: cur };
     }
     return null;
@@ -912,7 +1030,7 @@
     var banks = buildBanks(rng, solution, plan.identity);
     for (i = 0; i < N; i++) if (!banks[i].length) return null;
 
-    var opening = findFaceUp(rng, banks, solution, 6);
+    var opening = findFaceUp(rng, banks, solution, plan.maxOpen || 4, !!plan.multi);
     if (!opening) return null;
 
     var clues = new Array(N);
@@ -985,7 +1103,7 @@
         continue;
       }
 
-      var picked = pickFrontier(unassigned, banks, possible, solution, used, rng, plan.maxNew);
+      var picked = pickFrontier(unassigned, banks, possible, solution, used, rng, plan.maxNew, !!plan.multi);
       if (!picked) return null;
       var clueMap = picked.clues;
       var baseKnown = countBits(split.known);
@@ -1079,8 +1197,10 @@
       weekday: wd,
       liars: LIARS[wd],
       maxNew: MAX_NEW[wd],
+      maxOpen: wd === 1 ? 5 : 4,
       minWaves: MIN_WAVES[wd],
-      identity: wd !== 0 && wd !== 6,
+      identity: wd !== 0 && wd !== 6 && wd !== 5,
+      multi: wd !== 1,
       pop: wd !== 1,
       asides: 4
     };
@@ -1141,8 +1261,10 @@
       var tuned = {
         liars: plan.liars,
         maxNew: plan.maxNew + relax,
+        maxOpen: (plan.maxOpen || 4) + relax,
         minWaves: Math.max(2, plan.minWaves - relax),
         identity: plan.identity || relax >= 2,
+        multi: plan.multi && relax < 2,
         pop: plan.pop || relax >= 2,
         asides: Math.max(2, plan.asides - relax)
       };
@@ -1237,6 +1359,46 @@
     });
   }
 
+  function clueTargets(clue) {
+    if (!clue || clue.aside) return 0;
+    switch (clue.kind) {
+      case "req":
+      case "rge":
+      case "rev":
+        return ROW_MASK[clue.a] || 0;
+      case "ceq":
+      case "cge":
+      case "cev":
+        return COL_MASK[clue.a] || 0;
+      case "rgt":
+      case "rsame":
+        return (ROW_MASK[clue.a] || 0) | (ROW_MASK[clue.b] || 0);
+      case "cgt":
+      case "csame":
+        return (COL_MASK[clue.a] || 0) | (COL_MASK[clue.b] || 0);
+      case "bit":
+        return 1 << clue.a;
+      case "neq":
+      case "nev":
+      case "nn":
+      case "na":
+        return NB_MASK[clue.a] || 0;
+      case "orth":
+        return ORTHO[clue.a] && ORTHO[clue.a][clue.b] >= 0 ? (1 << ORTHO[clue.a][clue.b]) : 0;
+      case "bothc":
+      case "bothi":
+      case "one":
+      case "same":
+        return (1 << clue.a) | (1 << clue.b);
+      case "job":
+        return JOB_MASK[clue.job] || 0;
+      case "corner":
+        return CORNER_MASK;
+      default:
+        return 0;
+    }
+  }
+
   function playRandom(puzzle, solution, rng) {
     return replay(puzzle, solution, function (options) {
       return options[Math.floor(rng() * options.length)];
@@ -1254,6 +1416,7 @@
     holds: holds,
     countBits: countBits,
     catalog: catalog,
+    clueTargets: clueTargets,
     generate: generate,
     openingPossible: openingPossible,
     applyBiconditional: applyBiconditional,

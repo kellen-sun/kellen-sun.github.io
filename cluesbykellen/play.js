@@ -17,7 +17,10 @@
   var resetTimer = 0;
   var lastMissAt = 0;
   var lastMissKey = "";
+  var lastJobClick = { job: "", at: 0 };
   var state = null;
+  var PIN_ORDER = ["", "g", "r", "b", "a"];
+  var PIN_LABELS = { "": "no tag", g: "green tag", r: "red tag", b: "blue tag", a: "amber tag" };
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -122,6 +125,10 @@
       order: [],
       mistakes: 0,
       nudges: 0,
+      cellMistakes: {},
+      cellNudges: {},
+      pins: {},
+      hlJob: null,
       nudgeTarget: null,
       nudgeLevel: 0,
       dimmed: {},
@@ -180,6 +187,9 @@
       moves: moves,
       mistakes: state.mistakes,
       nudges: state.nudges,
+      cellMistakes: state.cellMistakes,
+      cellNudges: state.cellNudges,
+      pins: state.pins,
       elapsed: state.started ? state.elapsedBase : 0,
       started: state.started,
       won: state.won,
@@ -213,6 +223,25 @@
     }
     next.mistakes = Number(data.mistakes) || 0;
     next.nudges = Number(data.nudges) || 0;
+    if (data.cellMistakes && typeof data.cellMistakes === "object") {
+      Object.keys(data.cellMistakes).forEach(function (k) {
+        var idx = Number(k);
+        if (idx >= 0 && idx < N && Number(data.cellMistakes[k]) > 0) next.cellMistakes[idx] = Number(data.cellMistakes[k]);
+      });
+    }
+    if (data.cellNudges && typeof data.cellNudges === "object") {
+      Object.keys(data.cellNudges).forEach(function (k) {
+        var idx = Number(k);
+        if (idx >= 0 && idx < N && Number(data.cellNudges[k]) > 0) next.cellNudges[idx] = Number(data.cellNudges[k]);
+      });
+    }
+    if (data.pins && typeof data.pins === "object") {
+      Object.keys(data.pins).forEach(function (k) {
+        var idx = Number(k);
+        var val = data.pins[k];
+        if (idx >= 0 && idx < N && !next.marks[idx] && PIN_ORDER.indexOf(val) > 0) next.pins[idx] = val;
+      });
+    }
     next.elapsedBase = Number(data.elapsed) || 0;
     next.started = !!data.started || next.order.length > 0 || next.mistakes > 0 || next.nudges > 0;
     next.won = next.marks.every(Boolean);
@@ -271,17 +300,23 @@
         else cls += " open";
         if (!state.marks[i] && state.visible[i]) cls += " faceup";
         if (!state.marks[i] && state.lastPopped === i) cls += " popped";
+        if (state.hlJob && p.job === state.hlJob) cls += " hl-job";
         if (state.selected === i) cls += " selected";
         if (state.nudgeTarget === i && !state.marks[i]) cls += " nudged";
         tag = "";
         if (state.marks[i] === "innocent") tag = "Innocent";
         else if (state.marks[i] === "criminal") tag = "Criminal";
-        html += '<div class="' + cls + '" data-i="' + i + '">';
+        html += '<div class="' + cls + '" data-i="' + i + '" data-job="' + esc(p.job) + '">';
         html += '<button type="button" class="head" data-i="' + i + '" aria-label="' + esc(cardLabel(i)) + '">' +
-          '<span class="name">' + esc(p.name) + "</span>" +
-          '<span class="job">' + esc(p.job) + "</span>" +
+          '<span class="head-top"><span class="name">' + esc(p.name) + "</span>" +
           (tag ? '<span class="tag">' + esc(tag) + "</span>" : "") +
+          "</span>" +
+          '<span class="job" data-job="' + esc(p.job) + '">' + esc(p.job) + "</span>" +
           "</button>";
+        if (!state.marks[i]) {
+          var pinColor = state.pins[i] || "";
+          html += '<button type="button" class="pin" data-pin="' + i + '" data-color="' + pinColor + '" title="Cycle color tag (or right-click)" aria-label="Tag ' + esc(p.name) + ': ' + PIN_LABELS[pinColor] + '"><span class="pin-dot"></span></button>';
+        }
         if (state.marks[i] || state.visible[i]) {
           clue = state.puzzle.clues[i];
           stmtCls = "statement" + (state.dimmed[i] ? " dim" : "");
@@ -316,10 +351,12 @@
 
   function renderJobs() {
     var pairs = Clues.jobPairs();
-    jobsEl.textContent = pairs.map(function (pair) {
+    jobsEl.innerHTML = pairs.map(function (pair) {
       var title = pair.job.charAt(0).toUpperCase() + pair.job.slice(1) + "s";
-      return title + " " + pair.names.join(" and ");
-    }).join(" · ");
+      var active = state && state.hlJob === pair.job ? " active" : "";
+      return '<button type="button" class="job-btn' + active + '" data-job="' + esc(pair.job) + '" aria-pressed="' + (active ? "true" : "false") + '">' +
+        esc(title + " " + pair.names.join(" and ")) + "</button>";
+    }).join('<span class="sep">·</span>');
   }
 
   function renderAction() {
@@ -356,7 +393,9 @@
       line = "";
       for (c = 0; c < 4; c++) {
         i = r * 4 + c;
-        line += state.marks[i] === "criminal" ? "🟥" : "🟩";
+        if (state.cellMistakes[i] > 0 || (state.cellNudges[i] || 0) >= 2) line += "🟧";
+        else if ((state.cellNudges[i] || 0) === 1) line += "🟨";
+        else line += "🟩";
       }
       rows.push(line);
     }
@@ -401,6 +440,7 @@
     document.title = "Clues by Kellen — " + state.puzzle.label;
     statsEl.textContent = statsText();
     renderBoard();
+    renderJobs();
     renderAction();
     renderWin();
     renderDays();
@@ -416,6 +456,35 @@
     render();
     var head = boardEl.querySelector('.head[data-i="' + i + '"]');
     if (head) head.focus();
+  }
+
+  function toggleJob(job) {
+    if (!state || !job) return;
+    state.hlJob = state.hlJob === job ? null : job;
+    render();
+  }
+
+  function cyclePin(i) {
+    if (!state || i < 0 || i >= N || state.marks[i]) return;
+    var cur = state.pins[i] || "";
+    var idx = PIN_ORDER.indexOf(cur);
+    var next = PIN_ORDER[(idx + 1) % PIN_ORDER.length];
+    if (next) state.pins[i] = next;
+    else delete state.pins[i];
+    save();
+    render();
+  }
+
+  function setRefMask(mask) {
+    if (!boardEl || !boardEl.querySelectorAll) return;
+    var cards = boardEl.querySelectorAll(".card");
+    var idx, card;
+    for (idx = 0; idx < cards.length; idx++) {
+      card = cards[idx];
+      var ci = Number(card.dataset.i);
+      if (mask && (mask & (1 << ci))) card.classList.add("hl-ref");
+      else card.classList.remove("hl-ref");
+    }
   }
 
   function toggleDim(i) {
@@ -440,6 +509,7 @@
       lastMissAt = now;
       begin();
       state.mistakes++;
+      state.cellMistakes[i] = (state.cellMistakes[i] || 0) + 1;
       setNote("Not proved yet. That is mistake " + state.mistakes + ". A refusal is not a verdict.");
       save();
       render();
@@ -452,6 +522,7 @@
     var already = !!state.visible[i];
     var clue = state.puzzle.clues[i];
     state.marks[i] = type;
+    delete state.pins[i];
     state.order.push(i);
     if (clue && !clue.aside) state.visible[i] = true;
     state.lastPopped = null;
@@ -529,6 +600,7 @@
     if (current && state.nudgeLevel === 1) {
       state.nudgeLevel = 2;
       state.nudges++;
+      state.cellNudges[current.i] = Math.max(state.cellNudges[current.i] || 0, 2);
       state.selected = current.i;
       setNote(Clues.NAMES[current.i] + " is " + (current.t === "criminal" ? "a criminal" : "innocent") + ".");
       save();
@@ -539,6 +611,7 @@
     state.nudgeTarget = pick.i;
     state.nudgeLevel = 1;
     state.nudges++;
+    state.cellNudges[pick.i] = Math.max(state.cellNudges[pick.i] || 0, 1);
     state.selected = pick.i;
     setNote("The open statements settle " + Clues.NAMES[pick.i] + ".");
     save();
@@ -630,6 +703,16 @@
       if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); mark("criminal"); }
       return;
     }
+    if (e.key === "t" || e.key === "T") {
+      if (state.selected != null && !state.marks[state.selected]) { e.preventDefault(); cyclePin(state.selected); }
+      return;
+    }
+    if (e.key === "Escape" && state.hlJob) {
+      e.preventDefault();
+      state.hlJob = null;
+      render();
+      return;
+    }
     if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       nudge();
@@ -667,6 +750,11 @@
   document.getElementById("reset-btn").addEventListener("click", function () { if (state) clearDay(); });
 
   boardEl.addEventListener("click", function (e) {
+    var pin = e.target.closest(".pin");
+    if (pin) {
+      cyclePin(Number(pin.dataset.pin));
+      return;
+    }
     var link = e.target.closest(".who-link");
     if (link) {
       select(Number(link.dataset.i));
@@ -677,9 +765,55 @@
       toggleDim(Number(statement.dataset.dim));
       return;
     }
+    var jobEl = e.target.closest(".job");
+    if (jobEl && jobEl.dataset.job) {
+      var now = Date.now();
+      if (lastJobClick.job === jobEl.dataset.job && now - lastJobClick.at < 420) {
+        lastJobClick = { job: "", at: 0 };
+        toggleJob(jobEl.dataset.job);
+        return;
+      }
+      lastJobClick = { job: jobEl.dataset.job, at: now };
+    } else {
+      lastJobClick = { job: "", at: 0 };
+    }
     var head = e.target.closest(".head") || e.target.closest(".card");
     if (!head) return;
     select(Number(head.dataset.i));
+  });
+
+  boardEl.addEventListener("contextmenu", function (e) {
+    var card = e.target.closest(".card");
+    if (!card || !state) return;
+    var idx = Number(card.dataset.i);
+    if (state.marks[idx]) return;
+    e.preventDefault();
+    cyclePin(idx);
+  });
+
+  boardEl.addEventListener("mouseover", function (e) {
+    if (!state) return;
+    var stmt = e.target.closest ? e.target.closest(".statement") : null;
+    if (!stmt) { setRefMask(0); return; }
+    var idx = Number(stmt.dataset.dim);
+    setRefMask(Clues.clueTargets ? Clues.clueTargets(state.puzzle.clues[idx]) : 0);
+  });
+
+  boardEl.addEventListener("mouseleave", function () { setRefMask(0); });
+
+  boardEl.addEventListener("focusin", function (e) {
+    if (!state) return;
+    var stmt = e.target.closest ? e.target.closest(".statement") : null;
+    if (!stmt) { setRefMask(0); return; }
+    var idx = Number(stmt.dataset.dim);
+    setRefMask(Clues.clueTargets ? Clues.clueTargets(state.puzzle.clues[idx]) : 0);
+  });
+
+  boardEl.addEventListener("focusout", function () { setRefMask(0); });
+
+  jobsEl.addEventListener("click", function (e) {
+    var btn = e.target.closest(".job-btn");
+    if (btn && btn.dataset.job) toggleJob(btn.dataset.job);
   });
 
   boardEl.addEventListener("keydown", function (e) {
