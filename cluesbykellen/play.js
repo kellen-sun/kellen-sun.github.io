@@ -853,23 +853,7 @@
       state.won = true;
       setNote("The grid is settled.");
     } else {
-      var msg;
-      var pname = puzzleNames()[i];
-      if (clue && clue.aside) {
-        msg = pname + " is " + (type === "criminal" ? "a criminal" : "innocent") + " — just an aside.";
-      } else if (already) {
-        msg = pname + (type === "criminal"
-          ? " is a criminal, so their statement is a lie."
-          : " is innocent, so their statement is true.");
-      } else {
-        msg = type === "criminal"
-          ? pname + " lied. Read the sentence as false."
-          : pname + " told the truth.";
-      }
-      if (popped.length) {
-        msg += " " + formatList(popped) + " spoke up — side still unknown.";
-      }
-      setNote(msg);
+      setNote(popped.length ? formatList(popped) + " spoke up." : "");
     }
     save();
     render();
