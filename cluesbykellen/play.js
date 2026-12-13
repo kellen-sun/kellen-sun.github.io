@@ -597,6 +597,7 @@
     if (next <= today) html += '<span class="sep">·</span><a href="?d=' + next + '">Next day</a>';
     if (ymd !== today) html += '<span class="sep">·</span><a href="/cluesbykellen/">Today</a>';
     html += '<span class="sep">·</span><span>New puzzle at midnight, New York</span>';
+    html += '<span class="sep">·</span><button type="button" class="link-btn" id="practice-btn">Practice</button>';
     daysEl.innerHTML = html;
   }
 
@@ -1057,9 +1058,7 @@
 
   function mountPuzzle(puzzle, checkFirstVisit) {
     state = restore(puzzle);
-    if (state.won) setNote("The grid is settled.");
-    else if (state.order.length) setNote("");
-    else setNote(openingNote(puzzle));
+    setNote(state.won ? "The grid is settled." : "");
     statusEl.hidden = true;
     app.hidden = false;
     var firstVisit = checkFirstVisit && !storageGet("cluesbykellen:seen");
@@ -1191,8 +1190,6 @@
       render();
     }
   });
-  var practiceBtn = document.getElementById("practice-btn");
-  if (practiceBtn) practiceBtn.addEventListener("click", openPractice);
   if (practiceEl) {
     practiceEl.addEventListener("click", function (e) {
       if (e.target === practiceEl || (e.target && e.target.id === "practice-close")) {
@@ -1211,9 +1208,12 @@
     });
   }
   daysEl.addEventListener("click", function (e) {
-    if (!state || !state.puzzle.practice) return;
-    if (e.target && e.target.id === "next-practice") loadPractice(state.puzzle.practiceTier);
-    else if (e.target && e.target.id === "switch-practice") openPractice();
+    if (!state || !e.target) return;
+    if (e.target.id === "practice-btn" || e.target.id === "switch-practice") {
+      openPractice();
+    } else if (e.target.id === "next-practice" && state.puzzle.practice) {
+      loadPractice(state.puzzle.practiceTier);
+    }
   });
   document.getElementById("nudge-btn").addEventListener("click", function () { if (state && !isGated()) nudge(); });
 
