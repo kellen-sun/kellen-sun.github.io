@@ -1805,7 +1805,7 @@
       mask2: c.mask2,
       size: c.size,
       sig: c.sig,
-      text: c.text
+      text: !c.aside && typeof c.text === "string" ? c.text.replace(/\.$/, "") : c.text
     };
     if (c.negA != null) out.negA = c.negA;
     if (c.q) out.q = cloneClue(c.q);
