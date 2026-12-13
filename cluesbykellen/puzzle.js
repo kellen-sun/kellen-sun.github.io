@@ -10,13 +10,19 @@
   "use strict";
   var N = 16;
   var SIDE = 4;
-  var VERSION = 7;
-  var NAMES = [
+  var VERSION = 8;
+  // Permanent keepers (real friends — always keep if swapping names): Bennie, Bill, Eric, Kenneth
+  var NAME_POOL = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
     "Indigo", "Jules", "Kenneth", "Logan",
-    "Morgan", "Noah", "Parker", "Quinn"
+    "Morgan", "Noah", "Parker", "Quinn",
+    "Alice", "Caleb", "Chloe", "Clara",
+    "Devon", "Elena", "Felix", "Grace",
+    "Hazel", "Isaac", "Lucas", "Maya",
+    "Olive", "Owen", "Riley", "Tessa"
   ];
+  var NAMES = NAME_POOL.slice(0, N);
   var PERSON_JOB = [
     "baker", "coder", "guard", "medic",
     "pilot", "poet", "smith", "tutor",
@@ -247,7 +253,7 @@
 
   function buildCast(seed) {
     var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
-    var names = shuffle(NAMES.slice(), rng);
+    var names = shuffle(NAME_POOL.slice(), rng).slice(0, N);
     var part = JOB_PARTITIONS[Math.floor(rng() * JOB_PARTITIONS.length)];
     var pool = shuffle(JOBS.slice(), rng);
     var activeJobs = pool.slice(0, part.length);

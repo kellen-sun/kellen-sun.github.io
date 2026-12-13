@@ -15,5 +15,5 @@ Running list of future features and mechanics to explore.
 - **"Peak deduction" callout on win modal / share card**: Show the day's hardest unavoidable step (e.g. *"Peak deduction: 4 clues (2 unverified)"*) from the difficulty analyzer.
 - **Character emojis / icons for roles**: Distinct emoji or minimal glyph per job (`baker`, `coder`, `guard`, `medic`, `pilot`, `poet`, `smith`, `tutor`) for faster visual scanning.
 - **Two-branch scratchpad mode**: Lightweight A/B hypothetical mode for tracing two lines from an unverified `"Truth or lie"` statement, with quick revert/commit.
-- **Rotating daily character name pool**: Expand beyond 16 fixed names into a larger pool (20–30+ names) that picks 16 per day.
+- **Name pool note**: Currently 32 names (16 picked daily). Keep **Bennie, Bill, Eric, and Kenneth** permanently if swapping other names later.
 - **Mid-game "Share scenario" link**: Encode current `moves` + `pins` into a URL hash (`#s=...`) so players can share the exact board state where they got stuck.
