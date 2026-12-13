@@ -495,8 +495,11 @@
       line = "";
       for (c = 0; c < 4; c++) {
         i = r * 4 + c;
-        if (state.cellMistakes[i] > 0 || (state.cellNudges[i] || 0) >= 3) line += "🟧";
-        else if ((state.cellNudges[i] || 0) >= 1) line += "🟨";
+        var n = state.cellNudges[i] || 0;
+        var m = state.cellMistakes[i] || 0;
+        if (n >= 3) line += "🟥";
+        else if (n === 2 || m > 0) line += "🟧";
+        else if (n === 1) line += "🟨";
         else line += "🟩";
       }
       rows.push(line);
