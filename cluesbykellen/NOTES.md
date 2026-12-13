@@ -12,8 +12,6 @@ Running list of future features and mechanics to explore.
 ## Speedrun, Replayability & UX Polish
 - **Unlimited Practice mode by difficulty tier**: Client-side random seed generator filtered to a chosen tier (`Gentle` / `Moderate` / `Tough` / `Diabolical`) so players can grind anytime without waiting for midnight.
 - **Opt-in Speedrun mode + Personal Bests**: Toggle allowing hover + `I` / `C` to mark directly (skipping the verdict modal), plus per-tier PB times in `localStorage` and a **Flawless** badge (0 mistakes, 0 nudges).
-- **"Peak deduction" callout on win modal / share card**: Show the day's hardest unavoidable step (e.g. *"Peak deduction: 4 clues (2 unverified)"*) from the difficulty analyzer.
-- **Character emojis / icons for roles**: Distinct emoji or minimal glyph per job (`baker`, `coder`, `guard`, `medic`, `pilot`, `poet`, `smith`, `tutor`) for faster visual scanning.
 - **Two-branch scratchpad mode**: Lightweight A/B hypothetical mode for tracing two lines from an unverified `"Truth or lie"` statement, with quick revert/commit.
 - **Name pool note**: Currently 32 names (16 picked daily). Keep **Bennie, Bill, Eric, and Kenneth** permanently if swapping other names later.
 - **Mid-game "Share scenario" link**: Encode current `moves` + `pins` into a URL hash (`#s=...`) so players can share the exact board state where they got stuck.
