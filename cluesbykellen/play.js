@@ -149,8 +149,8 @@
   function openingNote(puzzle) {
     var face = puzzle.faceUp || [];
     if (!face.length) return "Mark someone only when the open statements force it.";
-    return formatList(face, puzzle) + (face.length === 1 ? " starts" : " start") +
-      " with open statements — nobody is cleared yet. Trace both sides.";
+    return formatList(face, puzzle) + (face.length === 1 ? " starts with an open statement." : " start with open statements.") +
+      " Trace both sides.";
   }
 
   function solvedCount(st) {
@@ -1058,7 +1058,9 @@
 
   function mountPuzzle(puzzle, checkFirstVisit) {
     state = restore(puzzle);
-    setNote(state.won ? "The grid is settled." : "");
+    if (state.won) setNote("The grid is settled.");
+    else if (state.order.length) setNote("");
+    else setNote(openingNote(puzzle));
     statusEl.hidden = true;
     app.hidden = false;
     var firstVisit = checkFirstVisit && !storageGet("cluesbykellen:seen");
