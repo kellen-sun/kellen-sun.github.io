@@ -564,7 +564,7 @@
           a: a,
           b: b,
           sig: "same:" + a + ":" + b,
-          text: names[a] + " and " + names[b] + " have the same role."
+          text: names[a] + " and " + names[b] + " are on the same side."
         });
       }
     }

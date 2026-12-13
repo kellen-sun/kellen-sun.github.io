@@ -864,7 +864,7 @@
           : pname + " told the truth.";
       }
       if (popped.length) {
-        msg += " " + formatList(popped) + " spoke up — role still unknown.";
+        msg += " " + formatList(popped) + " spoke up — side still unknown.";
       }
       setNote(msg);
     }
