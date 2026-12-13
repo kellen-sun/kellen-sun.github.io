@@ -4,6 +4,7 @@
   var N = 16;
   var app = document.getElementById("app");
   var statusEl = document.getElementById("status");
+  var eyebrowEl = document.getElementById("eyebrow");
   var dateEl = document.getElementById("date");
   var statsEl = document.getElementById("stats");
   var boardWrapEl = document.getElementById("board-wrap");
@@ -13,6 +14,7 @@
   var actionEl = document.getElementById("action");
   var verdictEl = document.getElementById("verdict");
   var winEl = document.getElementById("win");
+  var practiceEl = document.getElementById("practice");
   var daysEl = document.getElementById("days");
   var helpEl = document.getElementById("help");
   var noteText = "";
@@ -69,6 +71,19 @@
     return dt.getUTCFullYear() === parts[0] && dt.getUTCMonth() === parts[1] - 1 && dt.getUTCDate() === parts[2];
   }
 
+  function chosenPractice() {
+    var p = "";
+    var s = "";
+    try {
+      var qs = new URLSearchParams(location.search);
+      p = (qs.get("p") || "").toLowerCase();
+      s = qs.get("s") || "";
+    } catch (e) { p = ""; s = ""; }
+    if (!p || !Clues.TIER_BANDS || !Object.prototype.hasOwnProperty.call(Clues.TIER_BANDS, p)) return null;
+    var seed = /^\d+$/.test(s) ? (Number(s) >>> 0) : 0;
+    return { tier: p, seed: seed };
+  }
+
   function chosenYmd() {
     var today = Clues.todayYmd();
     var param = "";
@@ -77,8 +92,13 @@
     return param;
   }
 
-  function keyFor(ymd) {
-    return "cluesbykellen:" + Clues.VERSION + ":" + ymd;
+  function storageKeyFor(puzzle) {
+    if (puzzle && puzzle.practice) return "cluesbykellen:practice:last";
+    return "cluesbykellen:" + Clues.VERSION + ":" + puzzle.ymd;
+  }
+
+  function practicePid(puzzle) {
+    return Clues.VERSION + ":" + puzzle.practiceTier + ":" + puzzle.seed;
   }
 
   function puzzleNames(pz) {
@@ -129,8 +149,8 @@
   function openingNote(puzzle) {
     var face = puzzle.faceUp || [];
     if (!face.length) return "Mark someone only when the open statements force it.";
-    return formatList(face, puzzle) + (face.length === 1 ? " starts" : " start") +
-      " with open statements — nobody is cleared yet. Trace both sides.";
+    return formatList(face, puzzle) + (face.length === 1 ? " starts with an open statement." : " start with open statements.") +
+      " Trace both sides.";
   }
 
   function solvedCount(st) {
@@ -233,7 +253,7 @@
     var moves = state.order.map(function (i) {
       return { i: i, t: state.marks[i] };
     });
-    storageSet(keyFor(state.puzzle.ymd), JSON.stringify({
+    var payload = {
       moves: moves,
       mistakes: state.mistakes,
       nudges: state.nudges,
@@ -244,16 +264,19 @@
       started: state.started,
       won: state.won,
       dimmed: Object.keys(state.dimmed).filter(function (k) { return state.dimmed[k]; }).map(Number)
-    }));
+    };
+    if (state.puzzle.practice) payload.pid = practicePid(state.puzzle);
+    storageSet(storageKeyFor(state.puzzle), JSON.stringify(payload));
   }
 
   function restore(puzzle) {
     var next = fresh(puzzle);
-    var raw = storageGet(keyFor(puzzle.ymd));
+    var raw = storageGet(storageKeyFor(puzzle));
     if (!raw) return next;
     var data;
     try { data = JSON.parse(raw); } catch (e) { return next; }
     if (!data || !Array.isArray(data.moves)) return next;
+    if (puzzle.practice && data.pid !== practicePid(puzzle)) return next;
     var i;
     for (i = 0; i < data.moves.length; i++) {
       absorbPops(next);
@@ -495,8 +518,11 @@
       line = "";
       for (c = 0; c < 4; c++) {
         i = r * 4 + c;
-        if (state.cellMistakes[i] > 0 || (state.cellNudges[i] || 0) >= 3) line += "🟧";
-        else if ((state.cellNudges[i] || 0) >= 1) line += "🟨";
+        var n = state.cellNudges[i] || 0;
+        var m = state.cellMistakes[i] || 0;
+        if (n >= 3) line += "🟥";
+        else if (n === 2 || m > 0) line += "🟧";
+        else if (n === 1) line += "🟨";
         else line += "🟩";
       }
       rows.push(line);
@@ -507,7 +533,11 @@
   function shareText() {
     var rows = shareGridRows();
     var url = "https://kellensun.com/cluesbykellen/";
-    if (state.puzzle.ymd !== Clues.todayYmd()) url += "?d=" + state.puzzle.ymd;
+    if (state.puzzle.practice) {
+      url += "?p=" + encodeURIComponent(state.puzzle.practiceTier) + "&s=" + state.puzzle.seed;
+    } else if (state.puzzle.ymd !== Clues.todayYmd()) {
+      url += "?d=" + state.puzzle.ymd;
+    }
     return [
       "Clues by Kellen",
       dateLabel(state.puzzle),
@@ -525,6 +555,9 @@
       winEl.innerHTML = "";
       return;
     }
+    var extraBtn = state.puzzle.practice
+      ? '<button type="button" class="tool" id="win-next">New puzzle</button>'
+      : "";
     winEl.innerHTML =
       '<h2 id="win-title">Settled</h2>' +
       '<p class="win-date">' + esc(dateLabel(state.puzzle)) + "</p>" +
@@ -532,6 +565,7 @@
       '<p class="win-stats">' + esc(resultBits().join(" · ")) + "</p>" +
       '<div class="win-actions">' +
       '<button type="button" class="share" id="share">Copy result</button>' +
+      extraBtn +
       '<button type="button" class="close" id="win-close">Close</button>' +
       "</div>";
   }
@@ -545,6 +579,16 @@
   }
 
   function renderDays() {
+    if (state.puzzle.practice) {
+      var tierLabel = (Clues.TIER_BANDS && Clues.TIER_BANDS[state.puzzle.practiceTier])
+        ? Clues.TIER_BANDS[state.puzzle.practiceTier].label
+        : state.puzzle.practiceTier;
+      daysEl.innerHTML =
+        '<button type="button" class="link-btn" id="next-practice">New ' + esc(tierLabel.toLowerCase()) + " puzzle</button>" +
+        '<span class="sep">·</span><button type="button" class="link-btn" id="switch-practice">Change tier</button>' +
+        '<span class="sep">·</span><a href="/cluesbykellen/">Today’s puzzle</a>';
+      return;
+    }
     var today = Clues.todayYmd();
     var ymd = state.puzzle.ymd;
     var prev = Clues.addDays(ymd, -1);
@@ -553,11 +597,12 @@
     if (next <= today) html += '<span class="sep">·</span><a href="?d=' + next + '">Next day</a>';
     if (ymd !== today) html += '<span class="sep">·</span><a href="/cluesbykellen/">Today</a>';
     html += '<span class="sep">·</span><span>New puzzle at midnight, New York</span>';
+    html += '<span class="sep">·</span><button type="button" class="link-btn" id="practice-btn">Practice</button>';
     daysEl.innerHTML = html;
   }
 
   function isGated() {
-    if (!state || state.started || state.won) return false;
+    if (!state || state.started || state.won || state.puzzle.practice) return false;
     return state.puzzle.ymd === Clues.todayYmd();
   }
 
@@ -613,8 +658,9 @@
   }
 
   function render() {
+    if (eyebrowEl) eyebrowEl.textContent = state.puzzle.practice ? "Practice" : "Daily puzzle";
     dateEl.textContent = dateLabel(state.puzzle);
-    document.title = "Clues by Kellen — " + state.puzzle.label;
+    document.title = "Clues by Kellen — " + dateLabel(state.puzzle);
     statsEl.textContent = statsText();
     renderBoard();
     renderGate();
@@ -850,23 +896,7 @@
       state.won = true;
       setNote("The grid is settled.");
     } else {
-      var msg;
-      var pname = puzzleNames()[i];
-      if (clue && clue.aside) {
-        msg = pname + " is " + (type === "criminal" ? "a criminal" : "innocent") + " — just an aside.";
-      } else if (already) {
-        msg = pname + (type === "criminal"
-          ? " is a criminal, so their statement is a lie."
-          : " is innocent, so their statement is true.");
-      } else {
-        msg = type === "criminal"
-          ? pname + " lied. Read the sentence as false."
-          : pname + " told the truth.";
-      }
-      if (popped.length) {
-        msg += " " + formatList(popped) + " spoke up — side still unknown.";
-      }
-      setNote(msg);
+      setNote(popped.length ? formatList(popped) + " spoke up." : "");
     }
     save();
     render();
@@ -994,8 +1024,58 @@
     }
   }
 
+  function openPractice() {
+    if (!practiceEl || practiceEl.open) return;
+    pause();
+    if (practiceEl.showModal) {
+      try { practiceEl.showModal(); } catch (e) { }
+    }
+  }
+
+  function loadPractice(tier, seed) {
+    if (practiceEl && practiceEl.open && practiceEl.close) practiceEl.close();
+    if (winEl && winEl.open && winEl.close) winEl.close();
+    if (verdictEl && verdictEl.open && verdictEl.close) verdictEl.close();
+    pause();
+    var label = (Clues.TIER_BANDS && Clues.TIER_BANDS[tier]) ? Clues.TIER_BANDS[tier].label.toLowerCase() : tier;
+    statusEl.textContent = "Setting a " + label + " practice grid…";
+    statusEl.hidden = false;
+    app.hidden = true;
+    setTimeout(function () {
+      var puzzle;
+      try {
+        puzzle = Clues.generatePractice(tier, seed);
+      } catch (err) {
+        statusEl.textContent = "Could not build a practice grid.";
+        return;
+      }
+      if (typeof history !== "undefined" && history.replaceState) {
+        try { history.replaceState(null, "", "?p=" + encodeURIComponent(puzzle.practiceTier) + "&s=" + puzzle.seed); } catch (e) { }
+      }
+      mountPuzzle(puzzle, false);
+    }, 20);
+  }
+
+  function mountPuzzle(puzzle, checkFirstVisit) {
+    state = restore(puzzle);
+    if (state.won) setNote("The grid is settled.");
+    else if (state.order.length) setNote("");
+    else setNote(openingNote(puzzle));
+    statusEl.hidden = true;
+    app.hidden = false;
+    var firstVisit = checkFirstVisit && !storageGet("cluesbykellen:seen");
+    if (!state.started && !state.won && (puzzle.practice || puzzle.ymd !== Clues.todayYmd()) && !firstVisit) {
+      begin();
+    }
+    render();
+    if (firstVisit) {
+      storageSet("cluesbykellen:seen", "1");
+      try { openHelp(); } catch (e) { }
+    }
+  }
+
   function onKey(e) {
-    if (!state || (helpEl && helpEl.open) || (winEl && winEl.open)) return;
+    if (!state || (helpEl && helpEl.open) || (winEl && winEl.open) || (practiceEl && practiceEl.open)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var target = e.target;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
@@ -1064,30 +1144,29 @@
   }
 
   function boot() {
-    var ymd = chosenYmd();
+    var prac = chosenPractice();
     var puzzle;
+    if (prac) {
+      try {
+        puzzle = Clues.generatePractice(prac.tier, prac.seed || undefined);
+      } catch (err) {
+        statusEl.textContent = "Practice grid could not be built.";
+        return;
+      }
+      if (!prac.seed && typeof history !== "undefined" && history.replaceState) {
+        try { history.replaceState(null, "", "?p=" + encodeURIComponent(puzzle.practiceTier) + "&s=" + puzzle.seed); } catch (e) { }
+      }
+      mountPuzzle(puzzle, true);
+      return;
+    }
+    var ymd = chosenYmd();
     try {
       puzzle = Clues.generate(Clues.seedFromYmd(ymd));
     } catch (err) {
       statusEl.textContent = "Today’s grid could not be built.";
       return;
     }
-    state = restore(puzzle);
-    if (state.won) setNote("The grid is settled.");
-    else if (state.order.length) setNote("");
-    else setNote(openingNote(puzzle));
-    statusEl.hidden = true;
-    app.hidden = false;
-    var firstVisit = !storageGet("cluesbykellen:seen");
-    // Historical puzzles start immediately (unless Help dialog is about to open on first visit)
-    if (!state.started && !state.won && puzzle.ymd !== Clues.todayYmd() && !firstVisit) {
-      begin();
-    }
-    render();
-    if (firstVisit) {
-      storageSet("cluesbykellen:seen", "1");
-      try { openHelp(); } catch (e) { }
-    }
+    mountPuzzle(puzzle, true);
   }
 
   var resultBtn = document.getElementById("result-btn");
@@ -1108,9 +1187,34 @@
     if (state.started) {
       state.running = true;
       state.runningSince = Date.now();
-    } else if (state.puzzle.ymd !== Clues.todayYmd()) {
+    } else if (state.puzzle.practice || state.puzzle.ymd !== Clues.todayYmd()) {
       begin();
       render();
+    }
+  });
+  if (practiceEl) {
+    practiceEl.addEventListener("click", function (e) {
+      if (e.target === practiceEl || (e.target && e.target.id === "practice-close")) {
+        if (practiceEl.close) practiceEl.close();
+        return;
+      }
+      var btn = e.target.closest ? e.target.closest("[data-tier]") : null;
+      if (btn && btn.dataset.tier) loadPractice(btn.dataset.tier);
+    });
+    practiceEl.addEventListener("close", function () {
+      if (!state || state.won || document.hidden) return;
+      if (state.started) {
+        state.running = true;
+        state.runningSince = Date.now();
+      }
+    });
+  }
+  daysEl.addEventListener("click", function (e) {
+    if (!state || !e.target) return;
+    if (e.target.id === "practice-btn" || e.target.id === "switch-practice") {
+      openPractice();
+    } else if (e.target.id === "next-practice" && state.puzzle.practice) {
+      loadPractice(state.puzzle.practiceTier);
     }
   });
   document.getElementById("nudge-btn").addEventListener("click", function () { if (state && !isGated()) nudge(); });
@@ -1298,6 +1402,10 @@
   winEl.addEventListener("click", function (e) {
     if (e.target === winEl || (e.target && e.target.id === "win-close")) {
       if (winEl.close) winEl.close();
+      return;
+    }
+    if (e.target && e.target.id === "win-next" && state && state.puzzle.practice) {
+      loadPractice(state.puzzle.practiceTier);
       return;
     }
     if (e.target && e.target.id === "share") copyResult();

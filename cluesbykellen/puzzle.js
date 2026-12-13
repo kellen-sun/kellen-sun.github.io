@@ -11,12 +11,19 @@
   var N = 16;
   var SIDE = 4;
   var VERSION = 7;
-  var NAMES = [
+  var NAME_POOL_START_SEED = 20261214; // Keep <= 2026-12-13 daily puzzles identical to live v7
+  // Permanent keepers (real friends — always keep if swapping names): Bennie, Bill, Eric, Kenneth
+  var NAME_POOL = [
     "Avery", "Bennie", "Bill", "Drew",
     "Eric", "Finley", "Gray", "Harper",
     "Indigo", "Jules", "Kenneth", "Logan",
-    "Morgan", "Noah", "Parker", "Quinn"
+    "Morgan", "Noah", "Parker", "Quinn",
+    "Alice", "Caleb", "Chloe", "Clara",
+    "Devon", "Elena", "Felix", "Grace",
+    "Hazel", "Isaac", "Lucas", "Maya",
+    "Olive", "Owen", "Riley", "Tessa"
   ];
+  var NAMES = NAME_POOL.slice(0, N);
   var PERSON_JOB = [
     "baker", "coder", "guard", "medic",
     "pilot", "poet", "smith", "tutor",
@@ -245,9 +252,10 @@
     return "There are at least " + k + " criminals" + where + ".";
   }
 
-  function buildCast(seed) {
+  function buildCast(seed, isPractice) {
     var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
-    var names = shuffle(NAMES.slice(), rng);
+    var usePool = isPractice || seed >= NAME_POOL_START_SEED;
+    var names = usePool ? shuffle(NAME_POOL.slice(), rng).slice(0, N) : shuffle(NAMES.slice(), rng);
     var part = JOB_PARTITIONS[Math.floor(rng() * JOB_PARTITIONS.length)];
     var pool = shuffle(JOBS.slice(), rng);
     var activeJobs = pool.slice(0, part.length);
@@ -1742,6 +1750,13 @@
     { min: 4.60, max: 5.30 }  // Sat: Tough / Diabolical
   ];
 
+  var TIER_BANDS = {
+    gentle: { min: 2.35, max: 3.60, label: "Gentle" },
+    moderate: { min: 3.65, max: 4.35, label: "Moderate" },
+    tough: { min: 4.35, max: 5.00, label: "Tough" },
+    diabolical: { min: 5.00, max: 6.30, label: "Diabolical" }
+  };
+
   function tierForLogD(logD) {
     if (logD >= 5.00) return "Diabolical";
     if (logD >= 4.35) return "Tough";
@@ -1750,8 +1765,14 @@
   }
 
   function planForSeed(seed, opts) {
+    if (opts && opts.band) {
+      return {
+        weekday: null,
+        band: { min: opts.band.min, max: opts.band.max }
+      };
+    }
     var wd = weekdayFromSeed(seed);
-    var band = (opts && opts.band) ? opts.band : DAY_BANDS[wd];
+    var band = DAY_BANDS[wd];
     return {
       weekday: wd,
       band: { min: band.min, max: band.max }
@@ -1805,7 +1826,7 @@
       mask2: c.mask2,
       size: c.size,
       sig: c.sig,
-      text: c.text
+      text: !c.aside && typeof c.text === "string" ? c.text.replace(/\.$/, "") : c.text
     };
     if (c.negA != null) out.negA = c.negA;
     if (c.q) out.q = cloneClue(c.q);
@@ -1814,12 +1835,15 @@
   }
 
   function packagePuzzle(built, seed, cast, meta, opts, preDiff) {
+    var isPractice = !!(opts && opts.practice);
     var puzzle = {
       version: VERSION,
       seed: seed,
-      ymd: ymdFromSeed(seed),
-      label: labelFromSeed(seed),
-      weekday: weekdayFromSeed(seed),
+      practice: isPractice,
+      practiceTier: isPractice ? opts.practice : "",
+      ymd: isPractice ? "" : ymdFromSeed(seed),
+      label: isPractice ? "Practice" : labelFromSeed(seed),
+      weekday: isPractice ? null : weekdayFromSeed(seed),
       names: cast.names.slice(),
       jobs: cast.jobs.slice(),
       people: cast.people.map(function (p) {
@@ -1857,7 +1881,7 @@
     seed = seed >>> 0;
     var plan = planForSeed(seed, opts);
     var band = plan.band;
-    var cast = buildCast(seed);
+    var cast = buildCast(seed, !!(opts && opts.practice));
     var allClues = buildCatalog(cast);
     var t0 = Date.now();
     var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
@@ -1915,6 +1939,20 @@
       ms: Date.now() - t0,
       fallback: true
     }, opts, fbDiff);
+  }
+
+  function generatePractice(tier, seed, opts) {
+    var key = String(tier || "moderate").toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(TIER_BANDS, key)) key = "moderate";
+    var s = (typeof seed === "number" && isFinite(seed) && seed > 0)
+      ? (seed >>> 0)
+      : ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
+    return generate(s, {
+      band: TIER_BANDS[key],
+      practice: key,
+      maxCandidates: (opts && opts.maxCandidates) || 12,
+      debug: !!(opts && opts.debug)
+    });
   }
 
   function ymdFromSeed(seed) {
@@ -2298,7 +2336,9 @@
     clueTargets: clueTargets,
     analyzeDifficulty: analyzeDifficulty,
     hintClues: hintClues,
+    TIER_BANDS: TIER_BANDS,
     generate: generate,
+    generatePractice: generatePractice,
     openingPossible: openingPossible,
     applyBiconditional: applyBiconditional,
     applyMark: applyMark,
