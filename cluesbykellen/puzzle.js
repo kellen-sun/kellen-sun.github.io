@@ -1748,6 +1748,13 @@
     { min: 4.60, max: 5.30 }  // Sat: Tough / Diabolical
   ];
 
+  var TIER_BANDS = {
+    gentle: { min: 2.35, max: 3.60, label: "Gentle" },
+    moderate: { min: 3.65, max: 4.35, label: "Moderate" },
+    tough: { min: 4.35, max: 5.00, label: "Tough" },
+    diabolical: { min: 5.00, max: 6.30, label: "Diabolical" }
+  };
+
   function tierForLogD(logD) {
     if (logD >= 5.00) return "Diabolical";
     if (logD >= 4.35) return "Tough";
@@ -1756,8 +1763,14 @@
   }
 
   function planForSeed(seed, opts) {
+    if (opts && opts.band) {
+      return {
+        weekday: null,
+        band: { min: opts.band.min, max: opts.band.max }
+      };
+    }
     var wd = weekdayFromSeed(seed);
-    var band = (opts && opts.band) ? opts.band : DAY_BANDS[wd];
+    var band = DAY_BANDS[wd];
     return {
       weekday: wd,
       band: { min: band.min, max: band.max }
@@ -1820,12 +1833,15 @@
   }
 
   function packagePuzzle(built, seed, cast, meta, opts, preDiff) {
+    var isPractice = !!(opts && opts.practice);
     var puzzle = {
       version: VERSION,
       seed: seed,
-      ymd: ymdFromSeed(seed),
-      label: labelFromSeed(seed),
-      weekday: weekdayFromSeed(seed),
+      practice: isPractice,
+      practiceTier: isPractice ? opts.practice : "",
+      ymd: isPractice ? "" : ymdFromSeed(seed),
+      label: isPractice ? "Practice" : labelFromSeed(seed),
+      weekday: isPractice ? null : weekdayFromSeed(seed),
       names: cast.names.slice(),
       jobs: cast.jobs.slice(),
       people: cast.people.map(function (p) {
@@ -1921,6 +1937,20 @@
       ms: Date.now() - t0,
       fallback: true
     }, opts, fbDiff);
+  }
+
+  function generatePractice(tier, seed, opts) {
+    var key = String(tier || "moderate").toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(TIER_BANDS, key)) key = "moderate";
+    var s = (typeof seed === "number" && isFinite(seed) && seed > 0)
+      ? (seed >>> 0)
+      : ((Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0);
+    return generate(s, {
+      band: TIER_BANDS[key],
+      practice: key,
+      maxCandidates: (opts && opts.maxCandidates) || 12,
+      debug: !!(opts && opts.debug)
+    });
   }
 
   function ymdFromSeed(seed) {
@@ -2304,7 +2334,9 @@
     clueTargets: clueTargets,
     analyzeDifficulty: analyzeDifficulty,
     hintClues: hintClues,
+    TIER_BANDS: TIER_BANDS,
     generate: generate,
+    generatePractice: generatePractice,
     openingPossible: openingPossible,
     applyBiconditional: applyBiconditional,
     applyMark: applyMark,

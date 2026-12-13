@@ -715,7 +715,47 @@
     }
 
     .days a, .credit a { color: var(--muted); }
-    .days .sep { margin: 0 0.4rem; }
+    .days .sep, .credit .sep { margin: 0 0.4rem; }
+
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--muted);
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .link-btn:hover { color: var(--fg); }
+
+    .practice-dialog {
+      max-width: 22rem;
+      text-align: center;
+      padding: 1.05rem 1.15rem 1.1rem;
+    }
+    .practice-dialog h2 {
+      margin: 0;
+      font-size: 1.3rem;
+      font-weight: normal;
+    }
+    .practice-sub {
+      margin: 0.2rem 0 0.85rem;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-style: italic;
+    }
+    .practice-tiers {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+    }
+    .practice-tiers .tool {
+      padding: 0.45rem 0.6rem;
+    }
+    .practice-dialog .close {
+      margin-top: 0.8rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
 
     .credit {
       margin: 0.3rem 0 0;
@@ -780,7 +820,7 @@
 <body>
   <div class="wrap">
     <header class="mast">
-      <p class="eyebrow">Daily puzzle</p>
+      <p class="eyebrow" id="eyebrow">Daily puzzle</p>
       <h1>Clues by Kellen</h1>
       <p class="date" id="date"></p>
       <p class="lede">Innocents tell the truth. Criminals lie. Mark someone only when the open statements force it.</p>
@@ -816,12 +856,23 @@
       </div>
       <div class="action" id="action"></div>
       <p class="days" id="days"></p>
-      <p class="credit">Credit: <a href="https://cluesbysam.com/" target="_blank" rel="noopener">cluesbysam.com</a></p>
+      <p class="credit">Credit: <a href="https://cluesbysam.com/" target="_blank" rel="noopener">cluesbysam.com</a><span class="sep">·</span><button type="button" class="link-btn" id="practice-btn">Practice</button></p>
     </div>
   </div>
 
   <dialog id="verdict" class="verdict-dialog" aria-labelledby="verdict-title"></dialog>
   <dialog id="win" class="win-dialog" aria-labelledby="win-title"></dialog>
+  <dialog id="practice" class="practice-dialog" aria-labelledby="practice-title">
+    <h2 id="practice-title">Practice mode</h2>
+    <p class="practice-sub">Unlimited random grids by difficulty tier.</p>
+    <div class="practice-tiers">
+      <button type="button" class="tool" data-tier="gentle">Gentle</button>
+      <button type="button" class="tool" data-tier="moderate">Moderate</button>
+      <button type="button" class="tool" data-tier="tough">Tough</button>
+      <button type="button" class="tool" data-tier="diabolical">Diabolical</button>
+    </div>
+    <button type="button" class="close" id="practice-close">Close</button>
+  </dialog>
 
   <dialog id="help" aria-labelledby="help-title">
     <h2 id="help-title">How to play</h2>
