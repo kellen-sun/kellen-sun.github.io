@@ -501,7 +501,7 @@
   function resultBits() {
     return [
       state.mistakes === 0 ? "no mistakes" : state.mistakes + (state.mistakes === 1 ? " mistake" : " mistakes"),
-      state.nudges === 0 ? "no nudges" : state.nudges + (state.nudges === 1 ? " nudge" : " nudges"),
+      state.nudges === 0 ? "no hints" : state.nudges + (state.nudges === 1 ? " hint" : " hints"),
       formatTime(elapsed())
     ];
   }
@@ -1136,7 +1136,7 @@
         return;
       }
     }
-    if (e.key === "n" || e.key === "N") {
+    if (e.key === "h" || e.key === "H") {
       e.preventDefault();
       nudge();
     }
