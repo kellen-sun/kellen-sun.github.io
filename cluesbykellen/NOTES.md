@@ -10,7 +10,7 @@ Running list of future features and mechanics to explore.
   - **Solver note**: Current exact solver enumerates $2^{16} = 65{,}536$ role bitmasks. Adding unknown careers will either keep unknown-career count small (e.g. 2–4 suspects with 2–3 candidate jobs each) or switch to a tiny JS SAT/backtracking solver.
 
 ## Speedrun, Replayability & UX Polish
-- **Opt-in Speedrun mode + Personal Bests**: Toggle allowing hover + `I` / `C` to mark directly (skipping the verdict modal), plus per-tier PB times in `localStorage` and a **Flawless** badge (0 mistakes, 0 nudges).
+- **Opt-in Speedrun mode + Personal Bests**: Toggle allowing hover + `I` / `C` to mark directly (skipping the verdict modal), plus per-tier PB times in `localStorage` and a **Flawless** badge (0 mistakes, 0 hints).
 - **Two-branch scratchpad mode**: Lightweight A/B hypothetical mode for tracing two lines from an unverified `"Truth or lie"` statement, with quick revert/commit.
 - **Name pool note**: Currently 32 names (16 picked daily). Keep **Bennie, Bill, Eric, and Kenneth** permanently if swapping other names later.
 - **Mid-game "Share scenario" link**: Encode current `moves` + `pins` into a URL hash (`#s=...`) so players can share the exact board state where they got stuck.
