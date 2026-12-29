@@ -915,7 +915,7 @@
       </div>
 
       <div class="disclosure">
-        <strong>Use of AI disclosure:</strong> This essay was completely written by me and reviewed by friends and AI. There are notes along the way that (attempt to transparently) discuss AI use in the code. The website visuals and interactive effects were made with AI.
+        <strong>Use of AI disclosure:</strong> this essay was completely written by me and reviewed by friends and AI. There are comments along the way that (attempt to transparently) discuss AI use in the code. The website visuals and effects were made with AI.
       </div>
 
       <p>
@@ -945,14 +945,14 @@ b = Array([3.0, 4.0])
 print(f(a, b).list())  # traces, compiles, and runs</code></pre>
 
       <p>
-        Which prints <code>[8.0, 12.0]</code> as expected and generates <span class="note-ref" data-note="generated-kernel">this Metal kernel</span>.
+        Which prints: <code>[8.0, 12.0]</code> as expected and generates this <span class="note-ref" data-note="generated-kernel">kernel</span>.
       </p>
 
       <!-- ACT 1 -->
       <h2 id="act-1">How it started <span class="act-tag">Apr–May 2025 · 9 commits</span></h2>
 
       <p>
-        Around reading week of my 2B term (Winter 2025), my old Windows laptop mysteriously died. Apple Silicon MacBooks were becoming more and more popular at that time, and I made the switch.
+        Around reading week of my 2B term (Winter 2025), my old Windows laptop mysteriously died. Apple Silicon MacBooks were becoming more popular at that time, and I made the switch.
       </p>
 
       <p>
@@ -976,7 +976,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </div>
 
       <p>
-        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to get my ropes in. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "<span class="note-ref" data-note="define-dispatch">dispatch</span>" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
+        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to learn the ropes. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "<span class="note-ref" data-note="define-dispatch">dispatch</span>" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
       </p>
 
       <p>
@@ -988,7 +988,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        (Here I skim over many, many details, like my assumption that inputs were only matrices or vectors, etc., details are in the code at the time and the readme. Basically, my aim was just to get a singular most basic example to work.)
+        (Here I skim over many, many details, like my assumption that inputs were only matrices or vectors, etc., details are in the code at the time and the README. Basically, my aim was just to get a singular most basic example to work.)
       </p>
 
       <p>
@@ -1036,7 +1036,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Then I <span class="note-ref" data-note="nanobind-pr">linked</span> <code>array_handle</code> with the Python-side <span class="note-ref" data-note="array-tensor"><code>Array</code></span> object this project uses. Using the metadata the class held allowed having N-dimensional attributes—<code>shape</code>, <span class="note-ref" data-note="define-stride"><code>strides</code></span>, and <code>offset</code>—to support slicing, transposes, reshaping, and views. Alongside these new ways to interpret data, I also expanded the supported <span class="note-ref" data-note="ops-list">operations</span>.
+        Then I <span class="note-ref" data-note="nanobind-pr">linked</span> <code>array_handle</code> with the Python-side <span class="note-ref" data-note="array-tensor"><code>Array</code></span> object this project uses. Using the metadata the class held allowed having N-dimensional attributes, <code>shape</code>/<span class="note-ref" data-note="define-stride"><code>strides</code></span>/<code>offset</code> to allow for slicing, transposes, reshaping, and views. Alongside these new ways to interpret data, I also expanded the supported <span class="note-ref" data-note="ops-list">operations</span>.
       </p>
 
       <p>
@@ -1064,7 +1064,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
           Upon testing my code and the various features I was adding, I found a curious bug with the synchronization of views. But what is a view, you might ask? Consider an <code>Array</code>, <code>a = [[0, 1], [2, 3]]</code>; then the subtensor composed of <code>[0, 1]</code> is a "view", namely <code>a[0]</code>. Depending on the library and convention used, views may or may not use new memory. In Forge, they share the same underlying memory. Thus <code>b = a[0]</code> and <code>a</code> share the same data, and modifying <code>b</code> changes <code>a</code>.
         </p>
         <p>
-          Now originally, all <code>array_handle</code>s stored both a <code>write_event</code> and a <code>metal_buffer</code>. The write event would be set when a change was made to the array, so that if the user ever read their Array, we could check that all <code>write_event</code>s completed. This allowed for <span class="note-ref" data-note="lazy-comp">lazy computation</span>. However, what should the <code>write_event</code> of a view be? I had decided to leave it empty (<code>nullptr</code>), as I didn't want to duplicate the object with the underlying real array. However, this meant that views didn't update their <code>write_event</code>s properly.
+          Now originally, all <code>array_handle</code>s stored both a <code>write_event</code> and a <code>metal_buffer</code>. The write event would be set when a change was made to the array, so that if the user ever read their Array, we could check that all <code>write_event</code>s completed. This allowed for <span class="note-ref" data-note="lazy-comp">lazy computation</span>. However, what should the <code>write_event</code> of a view be? I had decided to leave it empty (<code>nullptr</code>), as I didn't want to duplicate the object with the underlying real array. However, due to the cost of tracking which arrays are views, this meant that views didn't update their <code>write_event</code>s.
         </p>
         <p>
           One test that updated a view and had the CPU check if the change occurred failed once. Running it again showed that it passed after. This was a flaky test, as it's totally possible (especially for simple changes) that the GPU finished its computation before the CPU decided to read back. The issue is, perhaps, apparent at this point.
@@ -1081,7 +1081,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        The C++ rewrite allowed for better <span class="note-ref" data-note="better-interfaces">interfaces</span>, more control over Metal, better performance, and most importantly, a stronger understanding of what was happening for me.
+        The C++ rewrite allowed for better <span class="note-ref" data-note="better-interfaces">interfaces</span>, more control over the use of Metal, better performance and, most importantly, a stronger understanding of what was happening for me.
       </p>
 
       <div class="scroll-break">for this nice checkpoint let's <span class="note-ref" data-note="go-scroll-joke">go scroll</span> a bit</div>
@@ -1111,7 +1111,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        To accomplish this, there's an (allegedly) known trick of the field: <strong>symbolic arrays</strong>. First, we create a Python class that holds the same metadata as a regular <code>Array</code> but doesn't own the underlying Metal buffers. Then, we pass those through the function body (which is very cheap computationally). The <span class="note-ref" data-note="symbolic-array-code"><code>SymbolicArray</code></span> tracks <span class="note-ref" data-note="symbolic-how">operations applied to it</span>. At the end, we take the noted-down operations—which form a <span class="note-ref" data-note="dag-note">graph</span>—and send that to the backend to deal with.
+        To accomplish this, there's an (allegedly) known trick of the field. They're called symbolic arrays. First, we create a Python class that holds the same metadata as a regular <code>Array</code> but doesn't own the underlying Metal buffers. Then, we'll pass those through the function body (which is very cheap computationally). The <span class="note-ref" data-note="symbolic-array-code"><code>symbolicArray</code></span> will track <span class="note-ref" data-note="symbolic-how">operations applied to it</span>. At the end, we'll take the noted-down operations, which form a <span class="note-ref" data-note="dag-note">graph</span> and send that to the backend to deal with.
       </p>
 
       <p>
@@ -1140,7 +1140,11 @@ def f(x, y):
       </p>
 
       <p>
-        Finally, we let the <code>@forge</code> decorator cache the output from the backend so that if the same function is called again (think of an ML model at inference), we don't need to recompile. The key idea thus far is that we only care about the input shapes and order of operations to construct nice kernels; the specific values of the input data will run through those kernels later.
+        Finally, we let the Forge decorator cache the output from the backend so that if the same function is called again (think of an ML model at inference), we don't need to recompile.
+      </p>
+
+      <p>
+        The key idea thus far is that we only care about the input shapes and order of operations to construct nice kernels; the specific values of the input data will run through those kernels later.
       </p>
 
       <aside class="lesson">
@@ -1167,14 +1171,18 @@ def f(x, y):
       </p>
 
       <p>
-        Since we (the compiler) have prior knowledge of the complete program we care about (the traced section of the decorated function), we can predict ahead of time how much memory is needed for intermediary steps. I made a <code>MemoryArena</code>, a giant compact pool of memory for all of my tensors to live in. Thus, each intermediate <code>array_handle</code> just wraps offsets of the same buffer with its own metadata.
+        Since we (the compiler) have prior knowledge of the complete program we care about (the traced section of the decorated function), we can predict ahead of time how much memory is needed for intermediary steps.
       </p>
 
       <p>
-        The <span class="note-ref" data-note="arena-code">algorithm</span> greedily checks which arrays refer to old ones (through reshape, transpose, and slices); these don't make new copies of the data but rather point to the same underlying <code>storage_root</code>. Then I kept track of how long each part of memory was needed for future operations, and determined if certain pieces of memory could be <span class="note-ref" data-note="greedy-reuse">reused</span>.
+        I made a <code>MemoryArena</code>, a giant compact pool of memory for all of my tensors to live in. Thus, each intermediate <code>array_handle</code> would just wrap offsets of the same buffer with its own metadata.
       </p>
 
-      <p>See this diagram for how the slot initially allocated for <code>a</code> gets reused by <code>c</code> in our running example:</p>
+      <p>
+        The <span class="note-ref" data-note="arena-code">algorithm</span> used would greedily check which arrays referred to old ones (through reshape, transpose and slices); these don't make new copies of the data but rather point to the same underlying <code>storage_root</code>. Then I kept track of how long each part of memory was needed for future operations. Finally, I determined if certain pieces of memory could be <span class="note-ref" data-note="greedy-reuse">reused</span>.
+      </p>
+
+      <p>See this diagram for how the slot initially for "a" gets reused by "c" in our running example:</p>
 
       <figure class="diagram">
         <img src="img/diagram_2_memory_arena.png" alt="MemoryArena liveness analysis and greedy buffer reuse" loading="lazy">
@@ -1182,11 +1190,11 @@ def f(x, y):
       </figure>
 
       <p>
-        At the time, I left a <span class="note-ref" data-note="foreshadow-comment">comment</span> in <code>memory_arena.cpp</code>, which would lead to a big bug months later—but in the meantime I completely forgot about it.
+        At the time, I had left a <span class="note-ref" data-note="foreshadow-comment">comment</span>, which would lead to a big bug months later, but in the meantime I completely forgot about it.
       </p>
 
       <p>
-        Finally, I added code to compile Metal on the fly! We could now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler <span class="note-ref" data-note="pass-list">passes</span>/optimizations (including the very important fusion) and complex codegen.
+        Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler <span class="note-ref" data-note="pass-list">passes</span>/optimizations (including the very important fusion) and complex codegen.
       </p>
 
       <div class="scroll-break">ok I hear you begging, go scroll</div>
@@ -1199,7 +1207,7 @@ def f(x, y):
       </p>
 
       <p>
-        Talking to folks in industry, I learned the key idea of defining passes that edit the intermediate representation step by step for optimizations before outputting. I introduced a <code>PassManager</code>, which holds a <span class="note-ref" data-note="compiler-passes-link">list of passes</span> to be applied one by one.
+        Talking to folks in industry, I learned the key idea of defining passes that edit the intermediate representation step by step for optimizations before outputting. I introduced the idea of <code>PassManager</code>, which holds a <span class="note-ref" data-note="compiler-passes-link">list of compiler passes</span> to be applied one by one.
       </p>
 
       <figure class="meme">
@@ -1207,7 +1215,7 @@ def f(x, y):
       </figure>
 
       <p>
-        Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), <span class="note-ref" data-note="define-cse-cf">common subexpression elimination, constant folding</span>, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing and byte-for-byte codegen goldens). Let's look at the output of DCE on our worked example:
+        Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), <span class="note-ref" data-note="define-cse-cf">common subexpression elimination, constant folding</span>, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing). Let's look at some of the output for DCE on our worked example:
       </p>
 
       <figure class="diagram meme-clear">
@@ -1216,11 +1224,11 @@ def f(x, y):
       </figure>
 
       <p>
-        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant Folding). That led me to build confidence in the agents on my project—and I got lazier in my reviews.
+        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
       </p>
 
       <p>
-        Then came the fusion pass. As a reminder, fusion is the fruit that we are attempting to reap. Fusing two operations (say <code>(a + b) * c</code>) lets us keep the result of <code>a + b</code> in <span class="note-ref" data-note="define-registers">GPU registers</span> without having to expensively write it out and fetch it back from global memory just to multiply it by <code>c</code> right after. Of course, we can't always do this (maybe sometimes we use <code>a + b</code> elsewhere), but that's for the compiler to figure out.
+        Then came the fusion pass. As a reminder, fusion is the fruit that we are attempting to reap. The fusion of two operations (say <code>(a+b)*c</code>) allows one to keep the result of <code>a+b</code> in <span class="note-ref" data-note="define-registers">GPU registers</span> without having to expensively send and fetch the results back to memory because it's multiplied by <code>c</code> immediately. Of course, we can't always do this (maybe sometimes we use <code>a+b</code> elsewhere), but this is for the compiler to figure out.
       </p>
 
       <p>As it turns out, there was a subtle bug in the fusion pass that I approved.</p>
