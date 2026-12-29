@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forging Metal — Kellen Sun</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="/assets/theme-init.js"></script>
+  <link rel="stylesheet" href="/assets/chrome.css">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #141414;
+      --fg-soft: #2e2e2e;
+      --muted: #6e6e6e;
+      --faint: #9a9a9a;
+      --border: #e6e4df;
+      --surface: #faf9f6;
+      --surface-code: #f5f4f0;
+      --accent: #2f5fb3;
+      --accent-soft: rgba(47, 95, 179, 0.09);
+      --accent-underline: rgba(47, 95, 179, 0.55);
+      --lesson-bg: #faf8f2;
+      --lesson-border: #c9a66b;
+      --pin-accent: #b45309;
+      --bar-forge-jit: #10b981;
+      --bar-forge-eager: #8b5cf6;
+      --bar-mlx-c: #0ea5e9;
+      --bar-mlx: #6366f1;
+      --bar-torch: #f59e0b;
+      --bar-numpy: #94a3b8;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.07);
+    }
+
+    html.dark {
+      --bg: #111111;
+      --fg: #efefef;
+      --fg-soft: #d4d4d4;
+      --muted: #929292;
+      --faint: #666666;
+      --border: #262626;
+      --surface: #181818;
+      --surface-code: #1a1a1c;
+      --accent: #7aa7f7;
+      --accent-soft: rgba(122, 167, 247, 0.12);
+      --accent-underline: rgba(122, 167, 247, 0.55);
+      --lesson-bg: #181611;
+      --lesson-border: #9a7b45;
+      --pin-accent: #f59e0b;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17.5px;
+      line-height: 1.75;
+      transition: background 0.45s ease, color 0.45s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---------- Far-Left Scroll Progress & Section Rail ---------- */
+    .progress-rail {
+      position: fixed;
+      top: 50%;
+      left: 1.35rem;
+      transform: translateY(-50%);
+      z-index: 12;
+      display: flex;
+      align-items: stretch;
+      gap: 0.75rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 2px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 0%;
+      background: var(--fg);
+      transition: height 0.08s linear;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .toc-list a {
+      display: block;
+      font-size: 0.72rem;
+      line-height: 1.25;
+      color: var(--faint);
+      text-decoration: none;
+      max-width: 8.5rem;
+      transition: color 0.2s ease, transform 0.2s ease;
+    }
+
+    .toc-list a:hover {
+      color: var(--fg);
+    }
+
+    .toc-list a.active {
+      color: var(--fg);
+      font-weight: 600;
+      transform: translateX(2px);
+    }
+
+    .progress-pct {
+      margin-top: 0.35rem;
+      font-size: 0.66rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--faint);
+      letter-spacing: 0.03em;
+    }
+
+    /* ---------- Page Grid: Left-ish Centered Article + Right Note Rail ---------- */
+    .page-grid {
+      display: grid;
+      grid-template-columns: minmax(150px, 1fr) minmax(0, 650px) minmax(280px, 340px) minmax(24px, 0.5fr);
+      gap: 0 2.4rem;
+      width: 100%;
+      padding: 3.5rem 1.5rem 6rem;
+    }
+
+    .article {
+      grid-column: 2;
+      min-width: 0;
+    }
+
+    .margin-rail {
+      grid-column: 3;
+      position: relative;
+      min-width: 0;
+    }
+
+    /* ---------- Top Navigation & Header ---------- */
+    .back-writings {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-decoration: none;
+      margin-bottom: 2.2rem;
+      transition: color 0.2s ease;
+    }
+
+    .back-writings:hover {
+      color: var(--fg);
+    }
+
+    .meta-top {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.55rem;
+    }
+
+    .meta-below {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin: 0 0 1.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.9rem;
+      align-items: center;
+    }
+
+    .meta-below a {
+      color: var(--accent);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+    }
+
+    .meta-below a:hover {
+      border-bottom-color: var(--accent);
+    }
+
+    h1.post-title {
+      margin: 0 0 0.65rem;
+      font-size: 2.15rem;
+      line-height: 1.2;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+    }
+
+    .post-sub {
+      margin: 0 0 1.6rem;
+      font-size: 0.98rem;
+      font-style: italic;
+      color: var(--muted);
+    }
+
+    .disclosure {
+      margin: 0 0 2rem;
+      padding: 0.85rem 1.1rem;
+      border-left: 2.5px solid var(--border);
+      background: var(--surface);
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: var(--muted);
+      border-radius: 0 6px 6px 0;
+    }
+
+    /* ---------- Headings & Prose ---------- */
+    h2 {
+      margin: 3.1rem 0 1rem;
+      font-size: 1.4rem;
+      font-weight: 400;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      scroll-margin-top: 2rem;
+    }
+
+    .act-tag {
+      display: inline-block;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0.12rem 0.5rem;
+      border-radius: 999px;
+      vertical-align: middle;
+      margin-left: 0.45rem;
+      letter-spacing: 0.01em;
+    }
+
+    h3 {
+      margin: 1.8rem 0 0.6rem;
+      font-size: 1.08rem;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0 0 1.15rem;
+      color: var(--fg-soft);
+    }
+
+    ul, ol {
+      margin: 0 0 1.25rem;
+      padding-left: 1.4rem;
+      color: var(--fg-soft);
+    }
+
+    li {
+      margin-bottom: 0.45rem;
+    }
+
+    a.ext {
+      color: var(--accent);
+      text-decoration: none;
+      border-bottom: 1px solid var(--accent-underline);
+      transition: background 0.15s ease;
+    }
+
+    a.ext:hover {
+      background: var(--accent-soft);
+    }
+
+    /* ---------- Inline Code & Code Blocks ---------- */
+    code {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+      font-size: 0.84em;
+      background: var(--surface-code);
+      padding: 0.12em 0.36em;
+      border-radius: 4px;
+    }
+
+    pre {
+      margin: 1.25rem 0 1.5rem;
+      padding: 1rem 1.15rem;
+      background: var(--surface-code);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    pre code {
+      background: transparent;
+      padding: 0;
+      font-size: 0.82rem;
+      color: var(--fg);
+    }
+
+    .code-wrap {
+      position: relative;
+      margin: 1.25rem 0 1.5rem;
+    }
+
+    .code-wrap pre {
+      margin: 0;
+    }
+
+    .pin-code-btn {
+      position: absolute;
+      top: 0.55rem;
+      right: 0.6rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.7rem;
+      padding: 0.22rem 0.55rem;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pin-code-btn:hover,
+    .pin-code-btn.pinned {
+      color: var(--pin-accent);
+      border-color: var(--pin-accent);
+    }
+
+    /* ---------- Lesson Callouts (Indented) ---------- */
+    aside.lesson {
+      margin: 1.8rem 0 2rem 1.2rem;
+      padding: 1.1rem 1.35rem;
+      background: var(--lesson-bg);
+      border-left: 3px solid var(--lesson-border);
+      border-radius: 0 8px 8px 0;
+    }
+
+    aside.lesson .lesson-label {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--lesson-border);
+      margin-bottom: 0.55rem;
+    }
+
+    aside.lesson p:last-child,
+    aside.lesson ol:last-child {
+      margin-bottom: 0;
+    }
+
+    /* ---------- Aside & Scroll Checkpoints ---------- */
+    .aside-box {
+      margin: 1.4rem 0;
+      padding: 0.85rem 1.15rem;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .scroll-break {
+      margin: 2.4rem 0;
+      text-align: center;
+      font-size: 0.86rem;
+      font-style: italic;
+      color: var(--faint);
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+    }
+
+    .scroll-break::before,
+    .scroll-break::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ---------- Dotted Hover / Click Triggers ---------- */
+    .note-ref {
+      border-bottom: 1.5px dotted var(--accent-underline);
+      cursor: pointer;
+      padding: 0 1px;
+      border-radius: 2px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .note-ref:hover,
+    .note-ref.active {
+      background: var(--accent-soft);
+      border-bottom-color: var(--accent);
+    }
+
+    .note-ref.pinned {
+      background: rgba(245, 158, 11, 0.14);
+      border-bottom: 1.5px solid var(--pin-accent);
+    }
+
+    .onboard-hint {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.73rem;
+      color: var(--muted);
+      font-style: normal;
+      margin-left: 0.2rem;
+    }
+
+    /* ---------- Right Margin Rail (Pinned + Hover Preview Cards) ---------- */
+    .pinned-stack {
+      position: sticky;
+      top: 4.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      z-index: 10;
+    }
+
+    .hover-card-anchor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 9;
+      transition: top 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease;
+      opacity: 0;
+    }
+
+    .hover-card-anchor.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .note-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      box-shadow: var(--shadow);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--fg-soft);
+    }
+
+    .note-card.is-pinned {
+      border-color: var(--pin-accent);
+      background: var(--bg);
+    }
+
+    .note-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.4rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .note-card.is-pinned .note-card-head {
+      color: var(--pin-accent);
+    }
+
+    .note-unpin {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.95rem;
+      line-height: 1;
+      padding: 0 0.2rem;
+    }
+
+    .note-unpin:hover {
+      color: var(--fg);
+    }
+
+    .note-card pre {
+      margin: 0.5rem 0 0.2rem;
+      padding: 0.65rem 0.75rem;
+      font-size: 0.71rem;
+      max-height: 300px;
+      overflow: auto;
+    }
+
+    .note-card a {
+      color: var(--accent);
+      text-decoration: none;
+      word-break: break-word;
+    }
+
+    .note-card a:hover {
+      text-decoration: underline;
+    }
+
+    .note-card-foot {
+      margin-top: 0.45rem;
+      font-size: 0.68rem;
+      color: var(--faint);
+    }
+
+    .note-empty {
+      min-height: 2.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--faint);
+      font-style: italic;
+      font-size: 0.78rem;
+    }
+
+    /* ---------- Diagrams & Lightbox ---------- */
+    figure.diagram {
+      margin: 1.6rem -0.5rem 2rem;
+      padding: 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    figure.diagram img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      cursor: zoom-in;
+      transition: filter 0.3s ease;
+    }
+
+    html.dark figure.diagram img {
+      filter: brightness(0.92) contrast(1.03);
+    }
+
+    figure.diagram figcaption {
+      margin-top: 0.65rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      place-items: center;
+      z-index: 100;
+      padding: 2rem;
+      cursor: zoom-out;
+    }
+
+    .lightbox.open {
+      display: grid;
+    }
+
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 90vh;
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    /* ---------- Interactive Benchmark Explorer ---------- */
+    .bench-widget {
+      margin: 1.6rem 0 2rem;
+      padding: 1.2rem 1.3rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+    }
+
+    .bench-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    .bench-tabs,
+    .bench-shapes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .bench-btn {
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 500;
+      padding: 0.32rem 0.68rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .bench-btn:hover {
+      color: var(--fg);
+    }
+
+    .bench-btn.active {
+      background: var(--fg);
+      color: var(--bg);
+      border-color: var(--fg);
+    }
+
+    .bench-subtitle {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 0 0 0.9rem;
+    }
+
+    .bench-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .bench-row {
+      display: grid;
+      grid-template-columns: 112px 1fr 86px;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.8rem;
+    }
+
+    .bench-name {
+      font-weight: 500;
+      color: var(--fg-soft);
+      text-align: right;
+    }
+
+    .bench-name.highlight {
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .bench-track {
+      height: 22px;
+      background: var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bench-bar {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+      min-width: 4px;
+    }
+
+    .bench-val {
+      font-variant-numeric: tabular-nums;
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    .bench-note {
+      margin: 0.9rem 0 0;
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* ---------- Mobile Drawer for Notes ---------- */
+    .mobile-drawer {
+      display: none;
+    }
+
+    /* ---------- Footer ---------- */
+    hr.end-rule {
+      border: 0;
+      height: 1px;
+      background: var(--border);
+      margin: 2.6rem 0 1.8rem;
+    }
+
+    .footer-note {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    /* ---------- Responsive Breakpoints ---------- */
+    @media (max-width: 1180px) {
+      .progress-rail {
+        display: none;
+      }
+      .page-grid {
+        grid-template-columns: minmax(20px, 1fr) minmax(0, 640px) minmax(260px, 310px) minmax(16px, 0.5fr);
+        gap: 0 1.8rem;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .page-grid {
+        grid-template-columns: 1fr;
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 3rem 1.25rem 5rem;
+      }
+      .article {
+        grid-column: 1;
+      }
+      .margin-rail {
+        display: none;
+      }
+      aside.lesson {
+        margin-left: 0;
+      }
+      figure.diagram {
+        margin-left: 0;
+        margin-right: 0;
+      }
+      .mobile-drawer {
+        display: block;
+        position: fixed;
+        left: 1rem;
+        right: 1rem;
+        bottom: 1rem;
+        z-index: 40;
+        transform: translateY(130%);
+        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .mobile-drawer.open {
+        transform: translateY(0);
+      }
+      .bench-row {
+        grid-template-columns: 92px 1fr 64px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Far-left Reading Progress + Section TOC -->
+  <nav class="progress-rail" aria-label="Reading progress">
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div>
+      <ul class="toc-list" id="tocList">
+        <li><a href="#intro">What is Forge?</a></li>
+        <li><a href="#act-1">How it started</a></li>
+        <li><a href="#act-2">C++ shenanigans</a></li>
+        <li><a href="#act-3">@forge JIT</a></li>
+        <li><a href="#act-4">Agents &amp; Fusion</a></li>
+        <li><a href="#epilogue">Benchmarks &amp; Epilogue</a></li>
+      </ul>
+      <div class="progress-pct" id="progressPct">0%</div>
+    </div>
+  </nav>
+
+  <div class="page-grid">
+    <article class="article" id="article">
+      <a class="back-writings" href="/writings/">← writings</a>
+
+      <div class="meta-top">
+        15 min read (I pointed out places along the way where you can scroll for your short attention span)
+      </div>
+
+      <h1 class="post-title">Forging Metal: 18 Months Building a GPU Tensor Compiler</h1>
+
+      <div class="meta-below">
+        <span>December 28, 2026</span>
+        <span>·</span>
+        <a href="https://github.com/kellen-sun/Forge" target="_blank" rel="noopener">github.com/kellen-sun/Forge ↗</a>
+      </div>
+
+      <p class="post-sub">Intended to be understandable without any background in the topics discussed.</p>
+
+      <div class="disclosure">
+        <strong>Use of AI disclosure:</strong> This essay was completely written by me and reviewed by friends and AI. There are notes along the way that (attempt to transparently) discuss AI use in the code. The website visuals and interactive effects were made with AI.
+      </div>
+
+      <p>
+        Over about 1.5 years, I spent a few hours every couple of weekends working on Forge (a
+        <span class="note-ref" data-note="tensor-lib">tensor library</span><span class="onboard-hint">(hover or click dotted text!)</span>).
+        This is the story of the journey, at least from my biased recounting, and what I learned (metaphorical friends I met along the way). This write-up aims to crystallize the content and lessons I've learned, reflect on my personal journey as it relates to software engineering, and review the past season of my life.
+      </p>
+
+      <p>
+        But before diving in, let's get a taste of the destination. After all, how could you appreciate the climb without first seeing a photo of the view?
+      </p>
+
+      <!-- INTRO -->
+      <h2 id="intro">First of all, what is Forge?</h2>
+
+      <p>
+        Forge, as I said, is a tensor library in Python. It can be installed using <code>pip install forge-metal</code> and imported as usual: <code>import Forge</code>. Its primary purpose is to provide a <span class="note-ref" data-note="simple-api">simple</span> interface to Apple Silicon's GPUs. It can execute both eagerly and through a JIT compiler. It's similar to libraries like NumPy, PyTorch, JAX, and MLX. Here's an example from the repo README:
+      </p>
+
+      <pre><code>from Forge import Array, forge
+
+@forge
+def f(a, b):
+    return (a + b) * 2.0
+
+a = Array([1.0, 2.0])
+b = Array([3.0, 4.0])
+print(f(a, b).list())  # traces, compiles, and runs</code></pre>
+
+      <p>
+        Which prints <code>[8.0, 12.0]</code> as expected and generates <span class="note-ref" data-note="generated-kernel">this Metal kernel</span>.
+      </p>
+
+      <!-- ACT 1 -->
+      <h2 id="act-1">How it started <span class="act-tag">Apr–May 2025 · 9 commits</span></h2>
+
+      <p>
+        Around reading week of my 2B term (Winter 2025), my old Windows laptop mysteriously died. Apple Silicon MacBooks were becoming more and more popular at that time, and I made the switch.
+      </p>
+
+      <p>
+        Simultaneously, I realized that my career prospects as an undergrad in computer science were much broader than I had ever realized. At the time, I had a shallow view of software engineering and couldn't differentiate between different roles (I probably still can't, but that's beside the point). Additionally, I was j*bless. I guess I wanted to find something enjoyable to work on in my career. So with that in mind, I asked a friend if he wanted to work on a project. To this, I was suggested exploring GPU kernels. I knew nothing about GPUs other than that they were useful for video games and could train ML models faster, and I thought kernels were either about abstract algebra or operating systems.
+      </p>
+
+      <p>
+        So (around late April) I decided to dig into it since I had nothing better to do. This, I think, is a decision that aged well. I quickly prompted a chat interface to try and learn about these "gpu kernels". The AI spewed some technical description that glossed over my head. I thought, "maybe this is one of those things that are much simpler when you look at some code". So, I asked for some applications. One piqued my interest: denoising sound.
+      </p>
+
+      <p>
+        I made a folder on my computer (justifiably named <code>GPU_Kernel</code>, its name to this day btw) and initialized a blank repository with a Python file. I had no clue how audio files or GPUs worked, and I was faced with a blank canvas. In all honesty, I had to go back to my browser and ask the AI; it wrote me code that could allegedly <span class="note-ref" data-note="denoise-code">denoise</span>. I recorded something quickly with noisy <span class="note-ref" data-note="e7-note">E7</span> around me and tested it. It seemed to "somewhat" work.
+      </p>
+
+      <p>
+        Okay, but now what? I had no clue what this snippet did AT ALL. So, I tried to understand it with the help of the AI. I was now wrestling a funky numba <span class="note-ref" data-note="install-aversion">library</span> while wondering why the familiar numpy couldn't do the same job. I came to understand that these libraries all have their own little <span class="note-ref" data-note="peculiarities">peculiarities</span>. I guess at this point, I must've thought I should try to write the kernels themselves instead of calling this unfamiliar library.
+      </p>
+
+      <div class="aside-box">
+        <strong>Aside — the name:</strong> Yes, I love naming. Forges are meant to craft metal, and as I soon came to realize, the GPU kernels for Apple Silicon are written in "Metal" shading language (MSL). Unfortunately, I couldn't get <code>pip install Forge</code>.
+      </div>
+
+      <p>
+        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to get my ropes in. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "dispatch" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
+      </p>
+
+      <p>
+        I got some code together that could translate the familiar Python interface I wanted into Metal code. The code from the time is on <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main" target="_blank" rel="noopener">old-main</a>.
+      </p>
+
+      <p>
+        Let's take a moment to dive into it. It starts with a decorator (<code>@metal</code> on top of a function declaration) that my file <code>forge.py</code> would pick up. The goal of a decorator is to take in the function and spit out another function to be used in its place (called the wrapper). Mine would ingest the function body that was written (I started with a few hardcoded examples: matmul, sum, length). I then used the built-in Python <span class="note-ref" data-note="ast-cs241">ast library</span> to pick up the specific pieces I wanted and (<span class="note-ref" data-note="stupidly-note">stupidly</span>, using string manipulation) combine them into a <code>.metal</code> file that could be run for the desired result.
+      </p>
+
+      <p>
+        And now let me hit "run". Okay… is something supposed to happen? Did I mess up? Let me wait a bit. Wow… a <span class="note-ref" data-note="whole-minute">whole minute</span> later, my code proceeds to multiply these two matrices. Okay, what about numpy (which runs on the CPU)? Less than a second. I must be doing something wrong.
+      </p>
+
+      <aside class="lesson">
+        <div class="lesson-label">Lesson 1 — Profiling is a thing</div>
+        <p>
+          To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one <span class="note-ref" data-note="bjoin-line">line</span>…
+        </p>
+        <pre><code>data_bytes = b''.join(raw)  # Flatten to a single bytes object</code></pre>
+        <p>
+          It turns out that as I was toying around with the obscure library (where both I and the AI chatbot were guessing at its interface), this workaround tried to manipulate the output bytes (which use shared GPU/CPU memory, but are abstract/not owned in Python) into a string before concatenating each byte. It turns out that <code>.join</code> took <code>O(n²)</code> time and was memory inefficient. This was fixed in <span class="note-ref" data-note="bjoin-commit">a single commit</span> (after a lot of trial and error against the opaque interface), bringing it back down to <code>O(n)</code>—roughly a 50× speedup.
+        </p>
+        <p>So profiling is a thing.</p>
+      </aside>
+
+      <p>Okay, it seems like the numbers are reasonable now. That's great. Now what?</p>
+
+      <div class="scroll-break">let's all take a break and scroll for a bit, including myself while writing this</div>
+
+      <!-- ACT 2 -->
+      <h2 id="act-2">C++ land and some other shenanigans <span class="act-tag">Late 2025 · 91 commits</span></h2>
+
+      <p>Looking back at commit logs, it seems I took a multi-month break.</p>
+
+      <p>
+        If I recall, at the time, friends were focusing on learning C++ more deeply. I sucked at C++. Maybe I should work on improving at C++ too. Wasn't Forge built with this sketchy 3rd-party library I was importing? What language is the official one in? Turns out Apple provides official support for Swift and ObjC. Wait, isn't ObjC kinda similar to C++ (I don't know—like, both have "C" in them, both objective)?
+      </p>
+
+      <p>
+        Over the next couple of months, I spent time improving the existing Forge substantially. Well, mostly ripping out the <span class="note-ref" data-note="old-code-branch">old code</span> (with lessons I learned from my internship about how codebases are set up, etc.).
+      </p>
+
+      <p>
+        First, I made significant work on a C++/ObjC backend which focused on empty files (with comments like <code>//TODO</code>) and writing the <span class="note-ref" data-note="array-handle-code"><code>array_handle</code></span> class (as practice for OOP concepts)—a class combining a Metal <span class="note-ref" data-note="define-buffer">buffer</span> with metadata. I also applied other design patterns (namely <span class="note-ref" data-note="pimpl-pr">PIMPL</span>).
+      </p>
+
+      <p>
+        Then I <span class="note-ref" data-note="nanobind-pr">linked</span> <code>array_handle</code> with the Python-side <span class="note-ref" data-note="array-tensor"><code>Array</code></span> object this project uses. Using the metadata the class held allowed having N-dimensional attributes—<code>shape</code>, <code>strides</code>, and <code>offset</code>—to support slicing, transposes, reshaping, and views. Alongside these new ways to interpret data, I also expanded the supported <span class="note-ref" data-note="ops-list">operations</span>.
+      </p>
+
+      <p>
+        Through this process, I learned how to compile the C++/ObjC code and link it to Python. A couple of other changes worth <span class="note-ref" data-note="highlighting-joke">highlighting</span> during this process were:
+      </p>
+
+      <ul>
+        <li>The switch from <code>std::vector</code> to <code>std::span</code> (saves a memory <span class="note-ref" data-note="span-pr">copy</span>)</li>
+        <li>Proper use of GitHub PRs/<span class="note-ref" data-note="branches-pr">branches</span></li>
+        <li>Lazy GPU sync (no need to read data back to the Python side unless data is <span class="note-ref" data-note="lazy-sync-pr">needed</span>)</li>
+        <li>Proper testing infrastructure (e2e pytest and later <span class="note-ref" data-note="gtest-pr">gtests</span>), and <span class="note-ref" data-note="ci-pr">CI</span></li>
+      </ul>
+
+      <p>
+        The ideas about memory copies, GPU sync, buffers, representation, etc. are quite common in industry (or so I'm told), and it was amazing discovering them on my own "from first principles" before realizing people think about these concepts for a living.
+      </p>
+
+      <p>
+        At this point, I also enlisted help from friends who contributed a few <span class="note-ref" data-note="friends-prs">PRs</span> to the project.
+      </p>
+
+      <aside class="lesson">
+        <div class="lesson-label">Lesson 2 — Another lesson, I guess (Views &amp; Abstraction Boundaries)</div>
+        <p>
+          Upon testing my code and the various features I was adding, I found a curious bug with the synchronization of views. But what is a view, you might ask? Consider an <code>Array</code>, <code>a = [[0, 1], [2, 3]]</code>; then the subtensor composed of <code>[0, 1]</code> is a "view", namely <code>a[0]</code>. Depending on the library and convention used, views may or may not use new memory. In Forge, they share the same underlying memory. Thus <code>b = a[0]</code> and <code>a</code> share the same data, and modifying <code>b</code> changes <code>a</code>.
+        </p>
+        <p>
+          Now originally, all <code>array_handle</code>s stored both a <code>write_event</code> and a <code>metal_buffer</code>. The write event would be set when a change was made to the array, so that if the user ever read their Array, we could check that all <code>write_event</code>s completed. This allowed for <span class="note-ref" data-note="lazy-comp">lazy computation</span>. However, what should the <code>write_event</code> of a view be? I had decided to leave it empty (<code>nullptr</code>), as I didn't want to duplicate the object with the underlying real array. However, this meant that views didn't update their <code>write_event</code>s properly.
+        </p>
+        <p>
+          One test that updated a view and had the CPU check if the change occurred failed once. Running it again showed that it passed after. This was a flaky test, as it's totally possible (especially for simple changes) that the GPU finished its computation before the CPU decided to read back. The issue is, perhaps, apparent at this point.
+        </p>
+        <p>
+          We need to associate <code>write_event</code>s with their respective <code>metal_buffer</code>s and not have them owned by <code>array_handle</code> independently. More concretely, from the perspective of an <code>array_handle</code>, owning <code>metal_buffer</code> and <code>write_event</code> separately is not the right level of abstraction. I wrapped both of these into <code>ArrayStorage</code> so they are treated as a group—which also simplifies freeing both objects at once via <code>shared_ptr</code>. It got fixed in <span class="note-ref" data-note="pr-7">this PR</span>.
+        </p>
+      </aside>
+
+      <p>At this stage, I made a quick first release (<code>0.0.1</code>) to PyPI.</p>
+
+      <p>
+        Now I had most of the basic operations down, and they could combine to make useful programs. I used Forge to build a simple Feedforward NeuralNet for classic MNIST digit classification (<a class="ext" href="https://github.com/kellen-sun/Forge/blob/main/py/examples/MLP.py" target="_blank" rel="noopener">MLP.py</a>)—it trains on Apple Silicon using the library. Truly, I'd say reaching this point was the bulk of my work, and I was past the hardest struggles of conceptual understanding, yet much more code was to come.
+      </p>
+
+      <p>
+        The C++ rewrite allowed for better <span class="note-ref" data-note="better-interfaces">interfaces</span>, more control over Metal, better performance, and most importantly, a stronger understanding of what was happening for me.
+      </p>
+
+      <div class="scroll-break">for this nice checkpoint let's <span class="note-ref" data-note="go-scroll-joke">go scroll</span> a bit</div>
+
+      <!-- ACT 3 -->
+      <h2 id="act-3">@forge; not an Instagram handle <span class="act-tag">Early 2026 · 31 commits</span></h2>
+
+      <p>
+        Now what am I missing? In the old Python version of the code, the library would create the function body of a Metal kernel, but now with the C++ rewrite, I had to call a kernel each time I wanted to perform an operation. As you might suspect, we would prefer to dispatch fewer kernels for at least 2 reasons:
+      </p>
+
+      <ol>
+        <li><span class="note-ref" data-note="dispatch-cost">Lower dispatch cost</span></li>
+        <li><span class="note-ref" data-note="memory-movement">Reduced memory movement</span></li>
+      </ol>
+
+      <p>
+        Alas, how can we achieve this? Using compilers! Our goal now is to take in the function we had decorated before and produce kernels through the C++ backend. Recall that a decorator is a special function swallowing a function body and outputting another (a wrapper). In our case, the wrapper we'd like to output when called with <code>Array</code>s should produce the correct computation on the GPU. But how?
+      </p>
+
+      <p>
+        We JIT. We what? Just-in-time (JIT). When functions are called for the first time, we can compile them and store them for future calls.
+      </p>
+
+      <p>
+        Since Python function bodies can have a lot of nonsense in them, let's simplify our problem scope. My goal now is to focus solely on the output of operations on <code>Array</code> objects since those are within my purview. Anything in a user's function decorated with MY <code>@forge</code> decorator that isn't related to it is their <span class="note-ref" data-note="their-fault">fault</span>.
+      </p>
+
+      <p>
+        To accomplish this, there's an (allegedly) known trick of the field: <strong>symbolic arrays</strong>. First, we create a Python class that holds the same metadata as a regular <code>Array</code> but doesn't own the underlying Metal buffers. Then, we pass those through the function body (which is very cheap computationally). The <span class="note-ref" data-note="symbolic-array-code"><code>SymbolicArray</code></span> tracks <span class="note-ref" data-note="symbolic-how">operations applied to it</span>. At the end, we take the noted-down operations—which form a <span class="note-ref" data-note="dag-note">graph</span>—and send that to the backend to deal with.
+      </p>
+
+      <p>
+        For the rest of this write-up, I'll use the following working example (you can click <strong>Pin</strong> to keep it visible on the right as you scroll!):
+      </p>
+
+      <div class="code-wrap">
+        <button class="pin-code-btn" type="button" data-pin-note="worked-example">📌 Pin</button>
+        <pre><code>@forge
+def f(x, y):
+    dead = x * 2.0   # DCE: unused -> pruned
+    a = x + y        # reads old x -> arena slot 0
+    b = a * y        # slot 1 (`a` dies -> slot 0 freed!)
+    x[0] = 99.0      # in-place UPDATE mutates x
+    c = x + y        # reads new x -> reuses slot 0!
+    return b + c     # fused into 1 kernel after x[0]=99</code></pre>
+      </div>
+
+      <figure class="diagram">
+        <img src="img/diagram_1_dag.png" alt="Traced operation graph (DAG) for f(x, y)" loading="lazy">
+        <figcaption>The traced DAG for <code>f(x, y)</code> with <code>x = [1, 2, 3, 4]</code> and <code>y = [1, 1, 1, 1]</code>. Click any diagram to zoom.</figcaption>
+      </figure>
+
+      <p>
+        This representation gets stored by the compiler as an <span class="note-ref" data-note="ir-note">internal representation</span>.
+      </p>
+
+      <p>
+        Finally, we let the <code>@forge</code> decorator cache the output from the backend so that if the same function is called again (think of an ML model at inference), we don't need to recompile. The key idea thus far is that we only care about the input shapes and order of operations to construct nice kernels; the specific values of the input data will run through those kernels later.
+      </p>
+
+      <aside class="lesson">
+        <div class="lesson-label">Lesson 3 — Know your shit</div>
+        <p>
+          In June 2026, I interviewed at Tesla for a position on AI compilers. During the last round, I was asked to talk about a project I was proud of. I described Forge, and my interviewer opened my resume, clicked on the GitHub link, and shared his screen. "Walk me through the code," they said. I started to talk about the path the code took through the symbolic arrays. "Which file is that?" I pointed it out, and my interviewer opened it.
+        </p>
+        <p>
+          My interviewer then pointed at the line where I cached the result of the backend in Python using the key <code>(id(fn), input_metas)</code>. "Wouldn't this break if <code>fn</code> is deleted and then a new function is made that takes its id?" my interviewer said. Turns out they were right. This was indeed a bug, albeit, I think, quite subtle.
+        </p>
+        <p>
+          After the interview, when I had free time, I made a <span class="note-ref" data-note="pr-40">PR</span> to fix the bug by replacing my dictionary keyed on <code>id(fn)</code> with a <code>WeakKeyDictionary</code>, whose keys get removed automatically when the keyed object is deleted.
+        </p>
+        <p>Through this unorthodox interview, it dawned on me that:</p>
+        <ol>
+          <li>Despite the work I had put in, this project was definitely <em>simple</em> compared to production libraries.</li>
+          <li>My interviewer's extensive experience made spotting that bug effortless—experience writing and reading code is still incredibly valuable (despite AI agents).</li>
+          <li>At least I didn't have an entire project authored by Claude that I couldn't discuss for an hour.</li>
+        </ol>
+      </aside>
+
+      <p>
+        Now where do these <code>Array</code>s live when they're filled with data? Knowing we want to use as little memory as possible (<span class="note-ref" data-note="spatial-locality">spatial locality</span>, etc.), what can we do? <strong>Liveness analysis:</strong> check if your guys are still alive; if they're dead, reuse their spots!
+      </p>
+
+      <p>
+        Since we (the compiler) have prior knowledge of the complete program we care about (the traced section of the decorated function), we can predict ahead of time how much memory is needed for intermediary steps. I made a <code>MemoryArena</code>, a giant compact pool of memory for all of my tensors to live in. Thus, each intermediate <code>array_handle</code> just wraps offsets of the same buffer with its own metadata.
+      </p>
+
+      <p>
+        The <span class="note-ref" data-note="arena-code">algorithm</span> greedily checks which arrays refer to old ones (through reshape, transpose, and slices); these don't make new copies of the data but rather point to the same underlying <code>storage_root</code>. Then I kept track of how long each part of memory was needed for future operations, and determined if certain pieces of memory could be <span class="note-ref" data-note="greedy-reuse">reused</span>.
+      </p>
+
+      <p>See this diagram for how the slot initially allocated for <code>a</code> gets reused by <code>c</code> in our running example:</p>
+
+      <figure class="diagram">
+        <img src="img/diagram_2_memory_arena.png" alt="MemoryArena liveness analysis and greedy buffer reuse" loading="lazy">
+        <figcaption><code>a</code> dies after step 2, <code>x[0] = 99.0</code> mutates <code>x</code> in place (0 arena bytes), and <code>c</code> reuses offset 0—cutting peak arena size from 48 B to 32 B.</figcaption>
+      </figure>
+
+      <p>
+        At the time, I left a <span class="note-ref" data-note="foreshadow-comment">comment</span> in <code>memory_arena.cpp</code>, which would lead to a big bug months later—but in the meantime I completely forgot about it.
+      </p>
+
+      <p>
+        Finally, I added code to compile Metal on the fly! We could now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler <span class="note-ref" data-note="pass-list">passes</span>/optimizations (including the very important fusion) and complex codegen.
+      </p>
+
+      <div class="scroll-break">ok I hear you begging, go scroll</div>
+
+      <!-- ACT 4 -->
+      <h2 id="act-4">The agents try to take over <span class="act-tag">Sept–Nov 2026 · 149 commits!</span></h2>
+
+      <p>
+        It seems like I had taken another few months off the project. I was mostly busy during the day interning at <span class="note-ref" data-note="aven-link">Aven</span> over the summer. I spent most of that time using AI coding tools, which would prove to be helpful during this final sprint on Forge.
+      </p>
+
+      <p>
+        Talking to folks in industry, I learned the key idea of defining passes that edit the intermediate representation step by step for optimizations before outputting. I introduced a <code>PassManager</code>, which holds a <span class="note-ref" data-note="compiler-passes-link">list of passes</span> to be applied one by one.
+      </p>
+
+      <p>
+        Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), common subexpression elimination, constant folding, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing and byte-for-byte codegen goldens). Let's look at the output of DCE on our worked example:
+      </p>
+
+      <figure class="diagram">
+        <img src="img/diagram_3_dce.png" alt="Dead Code Elimination before and after" loading="lazy">
+        <figcaption><code>DCEPass</code> walks backward from <code>out = b + c</code> and strips out the unreachable <code>2.0</code> and <code>dead = x * 2.0</code> nodes.</figcaption>
+      </figure>
+
+      <p>
+        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant Folding). That led me to build confidence in the agents on my project—and I got lazier in my reviews.
+      </p>
+
+      <p>
+        Then came the fusion pass. As a reminder, fusion is the fruit that we are attempting to reap. Fusing two operations (say <code>(a + b) * c</code>) lets us keep the result of <code>a + b</code> in GPU registers without having to expensively write it out and fetch it back from global memory just to multiply it by <code>c</code> right after. Of course, we can't always do this (maybe sometimes we use <code>a + b</code> elsewhere), but that's for the compiler to figure out.
+      </p>
+
+      <p>As it turns out, there was a subtle bug in the fusion pass that I approved.</p>
+
+      <aside class="lesson">
+        <div class="lesson-label">Last Lesson — Mutating Agents (The Aliasing Payoff)</div>
+        <p>
+          Remember that comment I left in <code>memory_arena.cpp</code> back in February? Consider fusing the elementwise operations in our worked example into one kernel. <em>Where</em> should we place it? Parts of it happen before the in-place update <code>x[0] = 99.0</code> (reading the old <code>x</code>), and parts of it happen after (reading the new <code>x</code>). If fusion pulls everything into a single kernel at the end, <code>a = x + y</code> accidentally reads the overwritten <code>99.0</code>—returning <code>[200, 6, 8, 10]</code> instead of <code>[102, 6, 8, 10]</code>!
+        </p>
+        <p>There are two ways to handle this:</p>
+        <ol>
+          <li>Refuse to fuse across in-place updates.</li>
+          <li>Version storage logically and snapshot the old buffer right before an overwrite whenever a later kernel still needs it.</li>
+        </ol>
+        <p>
+          We settled on the second option (<span class="note-ref" data-note="functionalize-pr"><code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code></span>): every in-place <code>UPDATE</code> gets a new logical version so optimization passes stay clean, and if a fused kernel still needs an older version after an overwrite, a <code>COPY</code> is inserted right before the write (with zero overhead when a graph has no in-place updates).
+        </p>
+        <figure class="diagram" style="margin: 1rem 0;">
+          <img src="img/diagram_4_fusion_and_aliasing.png" alt="Elementwise fusion with and without functionalization and stale read snapshots" loading="lazy">
+          <figcaption>Left: naive fusion reads overwritten <code>x[0] = 99.0</code> and returns <code>200</code>. Right: <code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code> preserves <code>x_v0</code> and returns <code>102</code>.</figcaption>
+        </figure>
+        <p>
+          This bug took quite a while to find, as I had let the agents write the tests (and just wasn't aware of this class of errors at the time). It shows that agents will still make <span class="note-ref" data-note="agent-mistakes">mistakes</span>—they enhance productivity, but can't be overly relied upon. Importantly, for the goals of this project, my reliance on agents in this section of the codebase made learning much harder down the line.
+        </p>
+      </aside>
+
+      <p>
+        This leaves us with the final setup of Forge as described in the <span class="note-ref" data-note="readme-link"><code>README.md</code></span>. One can either use it by:
+      </p>
+
+      <ol>
+        <li>Wrapping lists/NumPy arrays into <code>Forge.Array</code> objects, which execute kernels eagerly, or</li>
+        <li>Wrapping a function with the <code>@forge</code> decorator, which runs the 8 compiler passes and caches the compiled Metal kernel.</li>
+      </ol>
+
+      <!-- EPILOGUE & BENCHMARKS -->
+      <h2 id="epilogue">What's ahead? Epilogue and benchmarks <span class="act-tag">0 commits :)</span></h2>
+
+      <p>How does it perform? Here's what we've all been waiting for (measured on an Apple M2 against <code>forge-metal 0.1.0</code>, median ms over 25 runs, lower is better):</p>
+
+      <!-- Interactive Benchmark Explorer -->
+      <div class="bench-widget" id="benchWidget">
+        <div class="bench-controls">
+          <div class="bench-tabs" role="tablist" aria-label="Benchmark suite">
+            <button class="bench-btn active" type="button" data-suite="ew4">4-Op Fusion</button>
+            <button class="bench-btn" type="button" data-suite="ew10">10-Op Chain</button>
+            <button class="bench-btn" type="button" data-suite="matmul">Square Matmul</button>
+          </div>
+          <div class="bench-shapes" role="group" aria-label="Matrix size">
+            <button class="bench-btn" type="button" data-size="256">256²</button>
+            <button class="bench-btn" type="button" data-size="512">512²</button>
+            <button class="bench-btn" type="button" data-size="1024">1024²</button>
+            <button class="bench-btn active" type="button" data-size="2048">2048²</button>
+          </div>
+        </div>
+        <p class="bench-subtitle" id="benchSubtitle"></p>
+        <div class="bench-rows" id="benchRows"></div>
+        <p class="bench-note" id="benchNote"></p>
+      </div>
+
+      <p>
+        Clearly, fusion and the JIT compiler work, as can be seen by the huge speedup over the eager path—and even edging out eager PyTorch MPS and eager MLX on pure fused chains! Using Apple's <span class="note-ref" data-note="mps-matmul-link">MPS matmul</span> keeps eager matmul on par with other libraries, while more tuning (like threadgroup tiling or <code>simdgroup_matrix</code>) would be needed to make the compiled matmul kernel fast. <code>mx.compile</code> is still best.
+      </p>
+
+      <p>
+        I'm unsure if I'll work on this further—maybe I'll explore something else in the future. This was fun, though, and it was a long journey with a lot of learning. I'm open to reviewing PRs if you'd like to contribute to the project and extend it in your own ways. I'll be heading to Tesla and working on similar concepts in industry, which is exciting!
+      </p>
+
+      <h3>Some Takeaways</h3>
+      <ul>
+        <li>Diving headfirst will always beat hours of research beforehand.</li>
+        <li>I learned far more than I would've if I had used today's AI coding agents from day one. The end product would be better, but the journey worse. Struggling with the fundamentals taught me concepts I otherwise wouldn't have grasped—yet I'm still unsure how to balance that with productivity in today's AI-centric workflow. Working on this was truly enjoyable; I loved the tinkering and learning. Maybe that's the difference between work and a hobby.</li>
+        <li>Deep technical exploration in areas that spiked my curiosity grew me in career orientation and technical knowledge in ways I doubt anything else could.</li>
+        <li>Building the tools that people use gives you a much better understanding of those tools—and how to use them.</li>
+        <li>While this project wouldn't be possible without AI, an overreliance would cancel out the most important fruit of the work: learning and enjoyment of the process!</li>
+      </ul>
+
+      <h3>How the field has shifted</h3>
+      <ul>
+        <li><strong>Megakernels:</strong> remember when I said we'd like to dispatch fewer kernels? What if we only had 1 MEGA kernel for an entire ML model?</li>
+        <li><strong>KernelBench:</strong> benchmarking LLM-generated GPU kernels directly against hand-tuned baselines.</li>
+        <li><strong>TVCC &amp; agent-based compilers:</strong> using agents themselves inside the optimization loop.</li>
+      </ul>
+
+      <hr class="end-rule">
+
+      <p class="footer-note">
+        Thanks to <a class="ext" href="https://github.com/BillJJ" target="_blank" rel="noopener">@BillJJ</a> and <a class="ext" href="https://github.com/DawDa07" target="_blank" rel="noopener">@DawDa07</a> for contributing to the project, and to many friends for looking over this essay.
+      </p>
+      <p class="footer-note">
+        Feel free to contact me if you have questions, want to discuss, or just connect.
+      </p>
+      <p class="footer-note">
+        I also had an agent look through the repository commit log and it gave this (overdramatized) recounting of <span class="note-ref" data-note="agent-recounting">events</span>. (It's a fun skim if you're interested in the technical commit timeline.)
+      </p>
+    </article>
+
+    <!-- Right Margin Rail (Pinned Cards + Floating Hover Card) -->
+    <aside class="margin-rail" id="marginRail" aria-label="Margin notes">
+      <div class="pinned-stack" id="pinnedStack"></div>
+      <div class="hover-card-anchor" id="hoverAnchor"></div>
+    </aside>
+  </div>
+
+  <!-- Mobile Bottom Drawer for Notes -->
+  <div class="mobile-drawer" id="mobileDrawer" role="dialog" aria-label="Note"></div>
+
+  <!-- Lightbox for Diagrams -->
+  <div class="lightbox" id="lightbox" aria-label="Zoomed diagram">
+    <img id="lightboxImg" src="" alt="">
+  </div>
+
+  <!-- Modular Note Data (Easy to update whenever Google Doc changes!) -->
+  <script id="notes-data" type="application/json">
+  {
+    "tensor-lib": {
+      "label": "Aside",
+      "html": "A library for N-dimensional arrays (scalars, vectors, matrices, and higher-D blocks of numbers) that runs math operations fast—here, on Apple Silicon GPUs."
+    },
+    "simple-api": {
+      "label": "Forge API",
+      "html": "See the full user-facing API in <a href=\"https://github.com/kellen-sun/Forge/blob/main/py/Forge/array.py\" target=\"_blank\" rel=\"noopener\">py/Forge/array.py ↗</a> and <a href=\"https://github.com/kellen-sun/Forge/blob/main/py/Forge/ops.py\" target=\"_blank\" rel=\"noopener\">ops.py ↗</a>."
+    },
+    "generated-kernel": {
+      "label": "Generated Metal Shader (.metal)",
+      "html": "Exact MSL emitted by Forge 0.1.0 for <code>(a + b) * 2.0</code>—notice <code>+</code> and <code>*</code> fused in registers and <code>2.0</code> broadcast with stride <code>0L</code>:<pre><code>#include &lt;metal_stdlib&gt;\nusing namespace metal;\n\nkernel void op_2_const(\n    device float* Out [[buffer(0)]],\n    uint gid [[thread_position_in_grid]]) {\n  Out[gid] = 2.000000000e+00f;\n}\n\nkernel void op_3_fused(\n    device float* Out [[buffer(0)]],\n    const device float* A0 [[buffer(1)]],\n    const device float* A1 [[buffer(2)]],\n    const device float* A2 [[buffer(3)]],\n    uint gid [[thread_position_in_grid]]) {\n  // A0, A1 stride 1L; A2 (2.0) stride 0L\n  float v0 = A0[gid];\n  float v1 = A1[gid];\n  float v2 = A2[0];\n  float t0 = v0 + v1;\n  float t1 = t0 * v2;\n  Out[gid] = t1;\n}</code></pre>"
+    },
+    "denoise-code": {
+      "label": "Original Repo Artifact",
+      "html": "To this day, it can be found in an old branch of my repo: <a href=\"https://github.com/kellen-sun/Forge/blob/old-main/denoiser/main.py\" target=\"_blank\" rel=\"noopener\">old-main/denoiser/main.py ↗</a>"
+    },
+    "e7-note": {
+      "label": "Waterloo Lore",
+      "html": "I believe this was before E7 was rechristened PSE."
+    },
+    "install-aversion": {
+      "label": "Aside",
+      "html": "I'm somewhat opposed to installing these pointlessly on my computer in the first place."
+    },
+    "peculiarities": {
+      "label": "For example",
+      "html": "Like NumPy running strictly on the CPU."
+    },
+    "simple-kernels": {
+      "label": "First Kernel",
+      "html": "Simple elementwise addition."
+    },
+    "not-last-layer": {
+      "label": "Plot Twist",
+      "html": "(It turns out GPU kernels aren't the last layer.)"
+    },
+    "sketchy-lib": {
+      "label": "Aside",
+      "html": "(Did I mention I'm quite against installing those?)"
+    },
+    "ast-cs241": {
+      "label": "Background",
+      "html": "(I had some familiarity with compilers having taken CS241 by then.)"
+    },
+    "stupidly-note": {
+      "label": "Implementation Detail",
+      "html": "Spam <code>if/else</code> conditionals for casework."
+    },
+    "whole-minute": {
+      "label": "Disclaimer",
+      "html": "(Approximately—I don't remember bruh.)"
+    },
+    "profiler-detail": {
+      "label": "Profiler Output",
+      "html": "…and what was called, and how many times."
+    },
+    "bjoin-line": {
+      "label": "The Offending Line",
+      "html": "<code>data_bytes = b''.join(raw)</code> in <a href=\"https://github.com/kellen-sun/Forge/commit/0cfeb18f66a66d6d1a035373e083cdd962a7fde2\" target=\"_blank\" rel=\"noopener\">commit 0cfeb18 ↗</a>."
+    },
+    "bjoin-commit": {
+      "label": "GitHub Commit",
+      "html": "Replaced the <code>O(n²)</code> <code>b''.join()</code> loop with a linear buffer path: <a href=\"https://github.com/kellen-sun/Forge/commit/0cfeb18f66a66d6d1a035373e083cdd962a7fde2\" target=\"_blank\" rel=\"noopener\">commit 0cfeb18 ↗</a>"
+    },
+    "old-code-branch": {
+      "label": "Aside",
+      "html": "Which is why the original Python prototype still sits in <a href=\"https://github.com/kellen-sun/Forge/tree/old-main\" target=\"_blank\" rel=\"noopener\">old-main ↗</a>."
+    },
+    "array-handle-code": {
+      "label": "Source Code",
+      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/include/array_handle.h\" target=\"_blank\" rel=\"noopener\">cpp/include/array_handle.h ↗</a>"
+    },
+    "define-buffer": {
+      "label": "Definition — Buffer",
+      "html": "A contiguous chunk of raw bytes in memory (here an <code>MTLBuffer</code> in Apple Silicon's unified CPU/GPU memory) that stores the raw floats before you interpret them with a shape or strides."
+    },
+    "pimpl-pr": {
+      "label": "PR #39 — PIMPL",
+      "html": "Pointer-to-Implementation pattern to hide Objective-C++ Metal types from pure C++ headers: <a href=\"https://github.com/kellen-sun/Forge/pull/39\" target=\"_blank\" rel=\"noopener\">PR #39 ↗</a>"
+    },
+    "nanobind-pr": {
+      "label": "PR #21 — nanobind",
+      "html": "Started with <code>pybind11</code>, then migrated to <code>nanobind</code> for faster builds and lighter bindings: <a href=\"https://github.com/kellen-sun/Forge/pull/21\" target=\"_blank\" rel=\"noopener\">PR #21 ↗</a>"
+    },
+    "array-tensor": {
+      "label": "Aside",
+      "html": "(Though it's a general N-D tensor, as you'll see below.)"
+    },
+    "ops-list": {
+      "label": "Supported Ops",
+      "html": "Including nullary (<code>zeros</code>, <code>rand</code>, <code>randn</code>), unary (<code>exp</code>, <code>tanh</code>, <code>log</code>, trig…), binary, in-place ops, batched matmuls, and reductions (<code>sum</code>)."
+    },
+    "highlighting-joke": {
+      "label": "highlighting",
+      "empty": true
+    },
+    "span-pr": {
+      "label": "PR #2 — std::span",
+      "html": "Removed <code>std::vector&lt;float&gt;</code> from <code>ArrayHandle</code> and exposed <code>std::span&lt;const float&gt;</code> directly over the <code>MTLBuffer</code> pointer: <a href=\"https://github.com/kellen-sun/Forge/pull/2\" target=\"_blank\" rel=\"noopener\">PR #2 ↗</a>"
+    },
+    "branches-pr": {
+      "label": "PR #6 — Repo Hygiene",
+      "html": "Picked up from industry experience—added pre-commit formatting and a PR template: <a href=\"https://github.com/kellen-sun/Forge/pull/6\" target=\"_blank\" rel=\"noopener\">PR #6 ↗</a>"
+    },
+    "lazy-sync-pr": {
+      "label": "PR #3 — Lazy Sync",
+      "html": "Let GPU commands queue asynchronously instead of blocking after every op: <a href=\"https://github.com/kellen-sun/Forge/pull/3\" target=\"_blank\" rel=\"noopener\">PR #3 ↗</a>"
+    },
+    "gtest-pr": {
+      "label": "PR #25 — gtest Suite",
+      "html": "Added C++ unit tests for the backend, memory arena, and later byte-for-byte MSL codegen goldens: <a href=\"https://github.com/kellen-sun/Forge/pull/25\" target=\"_blank\" rel=\"noopener\">PR #25 ↗</a>"
+    },
+    "ci-pr": {
+      "label": "PR #26 — M1 CI",
+      "html": "GitHub Actions workflow compiling and running <code>forge_tests</code> on Apple Silicon runners: <a href=\"https://github.com/kellen-sun/Forge/pull/26\" target=\"_blank\" rel=\"noopener\">PR #26 ↗</a>"
+    },
+    "friends-prs": {
+      "label": "Contributor PRs",
+      "html": "Contributions from <strong>@DawDa07</strong> (<a href=\"https://github.com/kellen-sun/Forge/pull/1\" target=\"_blank\" rel=\"noopener\">#1</a>, <a href=\"https://github.com/kellen-sun/Forge/pull/4\" target=\"_blank\" rel=\"noopener\">#4</a>, <a href=\"https://github.com/kellen-sun/Forge/pull/5\" target=\"_blank\" rel=\"noopener\">#5</a>) and <strong>@BillJJ</strong> (<a href=\"https://github.com/kellen-sun/Forge/pull/8\" target=\"_blank\" rel=\"noopener\">#8</a>, <a href=\"https://github.com/kellen-sun/Forge/pull/34\" target=\"_blank\" rel=\"noopener\">#34</a>, <a href=\"https://github.com/kellen-sun/Forge/pull/62\" target=\"_blank\" rel=\"noopener\">#62</a>, <a href=\"https://github.com/kellen-sun/Forge/pull/67\" target=\"_blank\" rel=\"noopener\">#67</a>)."
+    },
+    "lazy-comp": {
+      "label": "Lazy Synchronization",
+      "html": "Not syncing data changes back unless the user requests to read it (say, by printing it). Otherwise the GPU executes asynchronously while the CPU keeps doing its own thing."
+    },
+    "pr-7": {
+      "label": "PR #7 — ArrayStorage",
+      "html": "Bundled <code>metal_buffer_</code> and <code>write_event_</code> into a shared <code>ArrayStorage</code> so views share sync state: <a href=\"https://github.com/kellen-sun/Forge/pull/7\" target=\"_blank\" rel=\"noopener\">PR #7 ↗</a>"
+    },
+    "better-interfaces": {
+      "label": "Both Sides",
+      "html": "Both from the Python library side and down to the Metal API."
+    },
+    "go-scroll-joke": {
+      "label": "Confession",
+      "html": "Totally not an excuse for myself."
+    },
+    "dispatch-cost": {
+      "label": "Why Dispatch Costs Time",
+      "html": "Sending the kernel to the GPU, setting up pipelines, threadgroups, command encoders, and all those hardware details on every single op adds up fast."
+    },
+    "memory-movement": {
+      "label": "Memory Bandwidth",
+      "html": "Imagine you read <code>A</code>, change it, write it to <code>B</code>, then immediately read <code>B</code> back to make <code>C</code>. With one kernel you skip that extra round-trip to memory → more performance → BigAI produces more tokens/GPU → more profit for BigAI."
+    },
+    "their-fault": {
+      "label": "Disclaimer",
+      "html": "(Dirtying my noble work.) That part just won't work."
+    },
+    "symbolic-array-code": {
+      "label": "Source Code",
+      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/py/Forge/symbolic.py\" target=\"_blank\" rel=\"noopener\">py/Forge/symbolic.py ↗</a>"
+    },
+    "symbolic-how": {
+      "label": "How Tracing Works",
+      "html": "Python operator overloads (<code>__add__</code>, <code>__mul__</code>, <code>__setitem__</code>, etc.) on <code>SymbolicArray</code> append a new <code>Node</code> to the active <code>Graph</code> instead of launching a GPU kernel, then return a new <code>SymbolicArray</code> wrapping that node."
+    },
+    "dag-note": {
+      "label": "Graph Type",
+      "html": "Specifically a <strong>directed acyclic graph (DAG)</strong>."
+    },
+    "worked-example": {
+      "label": "Working Example f(x, y)",
+      "html": "<pre><code>@forge\ndef f(x, y):\n  dead = x * 2.0 # DCE\n  a = x + y      # slot 0\n  b = a * y      # slot 1\n  x[0] = 99.0    # UPDATE\n  c = x + y      # reuse 0\n  return b + c   # fused</code></pre><div class=\"note-card-foot\">x=[1,2,3,4], y=[1,1,1,1] → [102, 6, 8, 10]</div>"
+    },
+    "ir-note": {
+      "label": "Internal Representation (IR)",
+      "html": "Topologically sorted nodes in a flat list, where each node points back by integer index to the earlier nodes it consumes."
+    },
+    "pr-40": {
+      "label": "PR #40 — WeakKeyDictionary",
+      "html": "Replaced <code>id(fn)</code> cache keys with <code>weakref.WeakKeyDictionary</code> so garbage-collected functions can't cause stale cache hits: <a href=\"https://github.com/kellen-sun/Forge/pull/40/changes\" target=\"_blank\" rel=\"noopener\">PR #40 ↗</a>"
+    },
+    "spatial-locality": {
+      "label": "Definition — Spatial Locality",
+      "html": "Data stored close together in memory is much faster to fetch into CPU/GPU cache—so packing intermediate tensors tightly into one arena keeps memory access compact."
+    },
+    "arena-code": {
+      "label": "Source Code",
+      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/memory_arena.cpp\" target=\"_blank\" rel=\"noopener\">cpp/src/memory_arena.cpp ↗</a>"
+    },
+    "greedy-reuse": {
+      "label": "Allocation Strategy",
+      "html": "(Done greedily with best-fit—always picking the smallest freed block big enough to fit the next tensor.)"
+    },
+    "foreshadow-comment": {
+      "label": "memory_arena.cpp (Feb 2026)",
+      "html": "<pre><code>// so that if we have y = x, then change x,\n// y also changes. y is a reference to it, a view\n// one issue to beware of later is\n// synchronization of the kernels, if we have\n// y a ref of x then we gotta make sure we\n// dont have readwrite race conditions</code></pre>"
+    },
+    "pass-list": {
+      "label": "The 8 Compiler Passes",
+      "html": "1. <code>ShapeInferPass</code><br>2. <code>FunctionalizePass</code><br>3. <code>CanonicalizePass</code><br>4. <code>ConstantFoldPass</code><br>5. <code>CSEPass</code><br>6. <code>ElementwiseFusionPass</code><br>7. <code>DCEPass</code><br>8. <code>SnapshotStaleReadsPass</code>"
+    },
+    "aven-link": {
+      "label": "Summer 2026",
+      "html": "<a href=\"https://www.aven.com\" target=\"_blank\" rel=\"noopener\">aven.com ↗</a>"
+    },
+    "compiler-passes-link": {
+      "label": "Source Code",
+      "html": "See <code>optimize_graph</code> in <a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/compiler.cpp#L14\" target=\"_blank\" rel=\"noopener\">cpp/src/compiler.cpp#L14 ↗</a>."
+    },
+    "dce-code": {
+      "label": "Source Code",
+      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/dce.cpp\" target=\"_blank\" rel=\"noopener\">cpp/src/dce.cpp ↗</a>"
+    },
+    "functionalize-pr": {
+      "label": "PR #67 — Functionalize & Snapshot",
+      "html": "Added <code>FunctionalizePass</code> and <code>SnapshotStaleReadsPass</code> (with <strong>@BillJJ</strong>): <a href=\"https://github.com/kellen-sun/Forge/pull/67\" target=\"_blank\" rel=\"noopener\">PR #67 ↗</a>"
+    },
+    "agent-mistakes": {
+      "label": "Caveat",
+      "html": "Although maybe this will change in the future."
+    },
+    "readme-link": {
+      "label": "Repository README",
+      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/README.md\" target=\"_blank\" rel=\"noopener\">github.com/kellen-sun/Forge/README.md ↗</a>"
+    },
+    "mps-matmul-link": {
+      "label": "Source Code",
+      "html": "Apple's <code>MPSMatrixMultiplication</code> wrapper in <a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/array_matmul.mm\" target=\"_blank\" rel=\"noopener\">cpp/src/array_matmul.mm ↗</a>."
+    },
+    "agent-recounting": {
+      "label": "Agent Git Archaeology Summary",
+      "html": "<strong>280 commits · Apr 2025 – Nov 2026</strong><br>• <em>Act I (9):</em> Audio denoiser, Python AST transpiler, 50× <code>b''.join()</code> fix.<br>• <em>Act II (91):</em> C++/Obj-C++ rewrite, <code>std::span</code>, views/strides, <code>ArrayStorage</code>, MNIST MLP, PyPI <code>0.0.1</code>.<br>• <em>Act III (31):</em> <code>SymbolicArray</code>, <code>MemoryArena</code>, Metal JIT, <code>WeakKeyDictionary</code> fix.<br>• <em>Act IV–V (149):</em> 8-pass MLIR-inspired optimizer, golden tests, elementwise fusion, functionalization, PyPI <code>0.1.0</code>."
+    }
+  }
+  </script>
+
+  <script>
+    (function () {
+      /* ---------- 1. Reading Progress + Active Section TOC ---------- */
+      var progressFill = document.getElementById("progressFill");
+      var progressPct = document.getElementById("progressPct");
+      var tocLinks = Array.from(document.querySelectorAll("#tocList a"));
+      var headings = tocLinks.map(function (a) {
+        return document.querySelector(a.getAttribute("href"));
+      }).filter(Boolean);
+
+      function updateProgress() {
+        var docH = document.documentElement.scrollHeight - window.innerHeight;
+        var pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
+        progressFill.style.height = pct.toFixed(1) + "%";
+        progressPct.textContent = Math.round(pct) + "%";
+
+        var current = headings[0];
+        for (var i = 0; i < headings.length; i++) {
+          if (headings[i].getBoundingClientRect().top <= 140) {
+            current = headings[i];
+          }
+        }
+        tocLinks.forEach(function (a) {
+          a.classList.toggle("active", current && a.getAttribute("href") === "#" + current.id);
+        });
+      }
+
+      window.addEventListener("scroll", updateProgress, { passive: true });
+      window.addEventListener("resize", updateProgress);
+      updateProgress();
+
+      /* ---------- 2. Hover-to-Peek / Click-to-Pin Margin Notes ---------- */
+      var notesData = JSON.parse(document.getElementById("notes-data").textContent);
+      var marginRail = document.getElementById("marginRail");
+      var pinnedStack = document.getElementById("pinnedStack");
+      var hoverAnchor = document.getElementById("hoverAnchor");
+      var mobileDrawer = document.getElementById("mobileDrawer");
+      var pinnedIds = new Set();
+      var hideTimer = null;
+      var activeHoverId = null;
+
+      function isMobile() {
+        return window.innerWidth <= 980;
+      }
+
+      function renderCardHtml(id, isPinned) {
+        var note = notesData[id];
+        if (!note) return "";
+        if (note.empty) {
+          return (
+            '<div class="note-card' + (isPinned ? " is-pinned" : "") + '">' +
+              '<div class="note-card-head">' +
+                '<span>' + note.label + '</span>' +
+                (isPinned ? '<button class="note-unpin" data-unpin="' + id + '" aria-label="Close">×</button>' : "") +
+              '</div>' +
+              '<div class="note-empty"></div>' +
+            '</div>'
+          );
+        }
+        return (
+          '<div class="note-card' + (isPinned ? " is-pinned" : "") + '">' +
+            '<div class="note-card-head">' +
+              '<span>' + (isPinned ? "📌 " : "") + note.label + '</span>' +
+              (isPinned ? '<button class="note-unpin" data-unpin="' + id + '" aria-label="Unpin">×</button>' : "") +
+            '</div>' +
+            '<div class="note-card-body">' + note.html + '</div>' +
+            (!isPinned ? '<div class="note-card-foot">Click to pin</div>' : "") +
+          '</div>'
+        );
+      }
+
+      function syncPinnedStack() {
+        pinnedStack.innerHTML = "";
+        pinnedIds.forEach(function (id) {
+          var wrap = document.createElement("div");
+          wrap.innerHTML = renderCardHtml(id, true);
+          pinnedStack.appendChild(wrap.firstChild);
+        });
+        document.querySelectorAll(".note-ref").forEach(function (el) {
+          el.classList.toggle("pinned", pinnedIds.has(el.dataset.note));
+        });
+        document.querySelectorAll(".pin-code-btn").forEach(function (btn) {
+          var p = pinnedIds.has(btn.dataset.pinNote);
+          btn.classList.toggle("pinned", p);
+          btn.textContent = p ? "📌 Pinned" : "📌 Pin";
+        });
+      }
+
+      function showHover(el, id) {
+        if (isMobile() || pinnedIds.has(id)) return;
+        clearTimeout(hideTimer);
+        activeHoverId = id;
+        var railRect = marginRail.getBoundingClientRect();
+        var elRect = el.getBoundingClientRect();
+        var desiredTop = elRect.top - railRect.top - 10;
+
+        // Avoid overlapping pinned stack
+        var pinnedBottom = pinnedStack.offsetTop + pinnedStack.offsetHeight + 14;
+        var top = Math.max(desiredTop, pinnedIds.size > 0 ? pinnedBottom : 0);
+
+        hoverAnchor.style.top = top + "px";
+        hoverAnchor.innerHTML = renderCardHtml(id, false);
+        hoverAnchor.classList.add("show");
+      }
+
+      function scheduleHide() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(function () {
+          hoverAnchor.classList.remove("show");
+          activeHoverId = null;
+        }, 220);
+      }
+
+      function openMobileNote(id) {
+        mobileDrawer.innerHTML = renderCardHtml(id, true);
+        mobileDrawer.classList.add("open");
+      }
+
+      function togglePin(id) {
+        if (isMobile()) {
+          openMobileNote(id);
+          return;
+        }
+        if (pinnedIds.has(id)) {
+          pinnedIds.delete(id);
+        } else {
+          pinnedIds.add(id);
+          if (activeHoverId === id) {
+            hoverAnchor.classList.remove("show");
+          }
+        }
+        syncPinnedStack();
+      }
+
+      document.querySelectorAll(".note-ref").forEach(function (el) {
+        var id = el.dataset.note;
+        el.addEventListener("mouseenter", function () { showHover(el, id); });
+        el.addEventListener("mouseleave", scheduleHide);
+        el.addEventListener("click", function (e) {
+          e.preventDefault();
+          togglePin(id);
+        });
+      });
+
+      document.querySelectorAll(".pin-code-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          togglePin(btn.dataset.pinNote);
+        });
+      });
+
+      hoverAnchor.addEventListener("mouseenter", function () { clearTimeout(hideTimer); });
+      hoverAnchor.addEventListener("mouseleave", scheduleHide);
+
+      pinnedStack.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-unpin]");
+        if (btn) {
+          pinnedIds.delete(btn.dataset.unpin);
+          syncPinnedStack();
+        }
+      });
+
+      mobileDrawer.addEventListener("click", function (e) {
+        if (e.target.closest("[data-unpin]")) {
+          mobileDrawer.classList.remove("open");
+        }
+      });
+
+      /* ---------- 3. Diagram Lightbox ---------- */
+      var lightbox = document.getElementById("lightbox");
+      var lightboxImg = document.getElementById("lightboxImg");
+      document.querySelectorAll("figure.diagram img").forEach(function (img) {
+        img.addEventListener("click", function () {
+          lightboxImg.src = img.src;
+          lightboxImg.alt = img.alt;
+          lightbox.classList.add("open");
+        });
+      });
+      lightbox.addEventListener("click", function () {
+        lightbox.classList.remove("open");
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+          lightbox.classList.remove("open");
+          mobileDrawer.classList.remove("open");
+        }
+      });
+
+      /* ---------- 4. Interactive Benchmark Explorer ---------- */
+      var benchData = {
+        ew4: {
+          subtitle: "4-Op Elementwise Chain: exp((a + b) * c - d) — fused into 1 Metal kernel",
+          note: "@forge beats eager PyTorch MPS and eager MLX at 1024² and 2048² (and beats NumPy by 4.5×) by eliminating 3 intermediate global-memory round-trips. mx.compile still wins via contiguous vectorized loads.",
+          sizes: {
+            "256":  [
+              { name: "NumPy CPU",    ms: 0.128, color: "var(--bar-numpy)" },
+              { name: "mx.compile",   ms: 0.157, color: "var(--bar-mlx-c)" },
+              { name: "MLX eager",    ms: 0.188, color: "var(--bar-mlx)" },
+              { name: "@forge JIT",   ms: 0.193, color: "var(--bar-forge-jit)", hl: true },
+              { name: "PyTorch MPS",  ms: 0.195, color: "var(--bar-torch)" },
+              { name: "Forge Eager",  ms: 0.748, color: "var(--bar-forge-eager)" }
+            ],
+            "512":  [
+              { name: "mx.compile",   ms: 0.208, color: "var(--bar-mlx-c)" },
+              { name: "MLX eager",    ms: 0.255, color: "var(--bar-mlx)" },
+              { name: "PyTorch MPS",  ms: 0.264, color: "var(--bar-torch)" },
+              { name: "@forge JIT",   ms: 0.271, color: "var(--bar-forge-jit)", hl: true },
+              { name: "NumPy CPU",    ms: 0.498, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 1.756, color: "var(--bar-forge-eager)" }
+            ],
+            "1024": [
+              { name: "mx.compile",   ms: 0.434, color: "var(--bar-mlx-c)" },
+              { name: "@forge JIT",   ms: 0.576, color: "var(--bar-forge-jit)", hl: true },
+              { name: "MLX eager",    ms: 0.705, color: "var(--bar-mlx)" },
+              { name: "PyTorch MPS",  ms: 0.747, color: "var(--bar-torch)" },
+              { name: "NumPy CPU",    ms: 2.134, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 6.890, color: "var(--bar-forge-eager)" }
+            ],
+            "2048": [
+              { name: "mx.compile",   ms: 1.291, color: "var(--bar-mlx-c)" },
+              { name: "@forge JIT",   ms: 2.096, color: "var(--bar-forge-jit)", hl: true },
+              { name: "PyTorch MPS",  ms: 2.370, color: "var(--bar-torch)" },
+              { name: "MLX eager",    ms: 2.810, color: "var(--bar-mlx)" },
+              { name: "NumPy CPU",    ms: 9.411, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 29.011, color: "var(--bar-forge-eager)" }
+            ]
+          }
+        },
+        ew10: {
+          subtitle: "10-Op Chain: (tanh(exp((x*y + x)*0.5) - y)² + x) / (y + 1.5)",
+          note: "Here t3 * t3 uses t3 twice (use_count == 2), so Forge's single-use fusion pass stops there—explaining why mx.compile pulls ahead, while @forge still beats NumPy by 2.6× and matches eager PyTorch/MLX.",
+          sizes: {
+            "256": [
+              { name: "mx.compile",   ms: 0.151, color: "var(--bar-mlx-c)" },
+              { name: "PyTorch MPS",  ms: 0.222, color: "var(--bar-torch)" },
+              { name: "MLX eager",    ms: 0.244, color: "var(--bar-mlx)" },
+              { name: "@forge JIT",   ms: 0.256, color: "var(--bar-forge-jit)", hl: true },
+              { name: "NumPy CPU",    ms: 0.259, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 1.230, color: "var(--bar-forge-eager)" }
+            ],
+            "512": [
+              { name: "mx.compile",   ms: 0.209, color: "var(--bar-mlx-c)" },
+              { name: "MLX eager",    ms: 0.347, color: "var(--bar-mlx)" },
+              { name: "@forge JIT",   ms: 0.448, color: "var(--bar-forge-jit)", hl: true },
+              { name: "PyTorch MPS",  ms: 0.470, color: "var(--bar-torch)" },
+              { name: "NumPy CPU",    ms: 0.888, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 4.426, color: "var(--bar-forge-eager)" }
+            ],
+            "1024": [
+              { name: "mx.compile",   ms: 0.353, color: "var(--bar-mlx-c)" },
+              { name: "MLX eager",    ms: 1.285, color: "var(--bar-mlx)" },
+              { name: "PyTorch MPS",  ms: 1.596, color: "var(--bar-torch)" },
+              { name: "@forge JIT",   ms: 1.717, color: "var(--bar-forge-jit)", hl: true },
+              { name: "NumPy CPU",    ms: 3.760, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 17.246, color: "var(--bar-forge-eager)" }
+            ],
+            "2048": [
+              { name: "mx.compile",   ms: 0.879, color: "var(--bar-mlx-c)" },
+              { name: "MLX eager",    ms: 5.356, color: "var(--bar-mlx)" },
+              { name: "PyTorch MPS",  ms: 5.726, color: "var(--bar-torch)" },
+              { name: "@forge JIT",   ms: 6.170, color: "var(--bar-forge-jit)", hl: true },
+              { name: "NumPy CPU",    ms: 16.108, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 73.031, color: "var(--bar-forge-eager)" }
+            ]
+          }
+        },
+        matmul: {
+          subtitle: "Square Matmul (N×N @ N×N) — Eager (Apple MPS) vs. @forge (naive MSL loop)",
+          note: "Eager Forge delegates to Apple's hand-tuned MPSMatrixMultiplication (right alongside PyTorch MPS and MLX), whereas @forge v0.1.0 emits a naive per-element loop without threadgroup tiling or simdgroup_matrix.",
+          sizes: {
+            "256": [
+              { name: "NumPy CPU",    ms: 0.030, color: "var(--bar-numpy)" },
+              { name: "MLX",          ms: 0.186, color: "var(--bar-mlx)" },
+              { name: "Forge Eager",  ms: 0.188, color: "var(--bar-forge-eager)", hl: true },
+              { name: "PyTorch MPS",  ms: 0.202, color: "var(--bar-torch)" },
+              { name: "@forge JIT",   ms: 0.360, color: "var(--bar-forge-jit)" }
+            ],
+            "512": [
+              { name: "MLX",          ms: 0.496, color: "var(--bar-mlx)" },
+              { name: "Forge Eager",  ms: 0.563, color: "var(--bar-forge-eager)", hl: true },
+              { name: "PyTorch MPS",  ms: 0.639, color: "var(--bar-torch)" },
+              { name: "NumPy CPU",    ms: 1.058, color: "var(--bar-numpy)" },
+              { name: "@forge JIT",   ms: 7.059, color: "var(--bar-forge-jit)" }
+            ],
+            "1024": [
+              { name: "MLX",          ms: 1.137, color: "var(--bar-mlx)" },
+              { name: "PyTorch MPS",  ms: 1.181, color: "var(--bar-torch)" },
+              { name: "NumPy CPU",    ms: 1.655, color: "var(--bar-numpy)" },
+              { name: "Forge Eager",  ms: 2.799, color: "var(--bar-forge-eager)", hl: true },
+              { name: "@forge JIT",   ms: 16.644, color: "var(--bar-forge-jit)" }
+            ],
+            "2048": [
+              { name: "PyTorch MPS",  ms: 7.615, color: "var(--bar-torch)" },
+              { name: "MLX",          ms: 7.663, color: "var(--bar-mlx)" },
+              { name: "Forge Eager",  ms: 8.780, color: "var(--bar-forge-eager)", hl: true },
+              { name: "NumPy CPU",    ms: 14.781, color: "var(--bar-numpy)" },
+              { name: "@forge JIT",   ms: 379.928, color: "var(--bar-forge-jit)" }
+            ]
+          }
+        }
+      };
+
+      var curSuite = "ew4";
+      var curSize = "2048";
+      var benchSub = document.getElementById("benchSubtitle");
+      var benchRows = document.getElementById("benchRows");
+      var benchNote = document.getElementById("benchNote");
+
+      function renderBench() {
+        var suite = benchData[curSuite];
+        var rows = suite.sizes[curSize];
+        var maxMs = Math.max.apply(null, rows.map(function (r) { return r.ms; }));
+        benchSub.textContent = suite.subtitle + " (" + curSize + "×" + curSize + ")";
+        benchNote.textContent = suite.note;
+
+        benchRows.innerHTML = rows.map(function (r) {
+          var pct = Math.max(2, (r.ms / maxMs) * 100);
+          return (
+            '<div class="bench-row">' +
+              '<div class="bench-name' + (r.hl ? " highlight" : "") + '">' + r.name + '</div>' +
+              '<div class="bench-track"><div class="bench-bar" style="width:' + pct.toFixed(1) + '%;background:' + r.color + ';"></div></div>' +
+              '<div class="bench-val">' + r.ms.toFixed(3) + ' ms</div>' +
+            '</div>'
+          );
+        }).join("");
+      }
+
+      document.querySelectorAll("[data-suite]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          curSuite = btn.dataset.suite;
+          document.querySelectorAll("[data-suite]").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          renderBench();
+        });
+      });
+
+      document.querySelectorAll("[data-size]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          curSize = btn.dataset.size;
+          document.querySelectorAll("[data-size]").forEach(function (b) {
+            b.classList.toggle("active", b === btn);
+          });
+          renderBench();
+        });
+      });
+
+      renderBench();
+    })();
+  </script>
+
+  <script src="/assets/chrome.js" defer></script>
+</body>
+</html>
