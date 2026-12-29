@@ -1200,7 +1200,7 @@ def f(x, y):
       </p>
 
       <p>
-        Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler <span class="note-ref" data-note="pass-list">passes</span>/optimizations (including the very important fusion) and complex codegen.
+        Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler passes/optimizations (including the very important fusion) and complex codegen.
       </p>
 
       <div class="scroll-break">ok I hear you begging, go scroll</div>
@@ -1230,7 +1230,7 @@ def f(x, y):
       </figure>
 
       <p>
-        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
+        The agents worked concurrently on a <span class="note-ref" data-note="pass-list">list of compiler passes</span> I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
       </p>
 
       <p>
