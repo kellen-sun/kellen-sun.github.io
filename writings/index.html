@@ -14,12 +14,14 @@
       --bg: #fff;
       --fg: #111;
       --muted: #777;
+      --border: #e8e8e8;
     }
 
     html.dark {
       --bg: #111;
       --fg: #f2f2f2;
       --muted: #888;
+      --border: #262626;
     }
 
     body {
@@ -31,34 +33,84 @@
       color: var(--fg);
       background: var(--bg);
       transition: background 0.45s ease, color 0.45s ease;
-      padding: 1.5rem;
+      padding: 2rem 1.5rem;
       box-sizing: border-box;
     }
 
     .box {
-      max-width: 28rem;
-      text-align: center;
+      width: 100%;
+      max-width: 34rem;
     }
 
     h1 {
-      margin: 0 0 0.75rem;
+      margin: 0 0 1.75rem;
       font-size: 1.1rem;
       font-weight: normal;
       font-style: italic;
       color: var(--muted);
     }
 
-    .status {
+    .post-list {
+      list-style: none;
       margin: 0;
-      font-size: 1.15rem;
-      line-height: 1.45;
+      padding: 0;
+    }
+
+    .post-item {
+      padding: 1rem 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .post-item:last-child {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .post-link {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1.25rem;
+      color: var(--fg);
+      text-decoration: none;
+    }
+
+    .post-link:hover .post-name {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .post-name {
+      font-size: 1.12rem;
+      line-height: 1.4;
+    }
+
+    .post-date {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .post-desc {
+      margin: 0.35rem 0 0;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: var(--muted);
     }
   </style>
 </head>
 <body>
   <div class="box">
     <h1>writings</h1>
-    <p class="status">Under construction — nothing here just yet.</p>
+    <ul class="post-list">
+      <li class="post-item">
+        <a class="post-link" href="/writings/forge/">
+          <span class="post-name">Forging Metal: 18 Months Building a GPU Tensor Compiler</span>
+          <span class="post-date">Dec 2026</span>
+        </a>
+        <p class="post-desc">Building an eager + JIT-compiled Apple Silicon tensor library from scratch—views, memory arenas, kernel fusion, aliasing bugs, and coding agents.</p>
+      </li>
+    </ul>
   </div>
 
   <script src="/assets/chrome.js" defer></script>
