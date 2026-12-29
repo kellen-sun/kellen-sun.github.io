@@ -976,7 +976,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </div>
 
       <p>
-        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to get my ropes in. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "<span class="note-ref" data-note="define-dispatch">dispatch</span>" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
+        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to learn the ropes. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "<span class="note-ref" data-note="define-dispatch">dispatch</span>" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
       </p>
 
       <p>
