@@ -1090,7 +1090,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
         The C++ rewrite allowed for better <span class="note-ref" data-note="better-interfaces">interfaces</span>, more control over the use of Metal, better performance and, most importantly, a stronger understanding of what was happening for me.
       </p>
 
-      <div class="scroll-break">for this nice checkpoint let's <span class="note-ref" data-note="go-scroll-joke">go scroll</span> a bit</div>
+      <div class="scroll-break">for this nice checkpoint let's go scroll a bit</div>
 
       <!-- ACT 3 -->
       <h2 id="act-3">@forge; not an Instagram handle <span class="act-tag">Early 2026 · 31 commits</span></h2>
@@ -1203,7 +1203,7 @@ def f(x, y):
         Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler passes/optimizations (including the very important fusion) and complex codegen.
       </p>
 
-      <div class="scroll-break">ok I hear you begging, go scroll</div>
+      <div class="scroll-break">ok I hear you begging, <span class="note-ref" data-note="go-scroll-joke">go scroll</span></div>
 
       <!-- ACT 4 -->
       <h2 id="act-4">The agents try to take over <span class="act-tag">Sept–Nov 2026 · 149 commits!</span></h2>
@@ -1230,7 +1230,7 @@ def f(x, y):
       </figure>
 
       <p>
-        The agents worked concurrently on a <span class="note-ref" data-note="pass-list">list of compiler passes</span> I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
+        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
       </p>
 
       <p>
@@ -1266,7 +1266,7 @@ def f(x, y):
 
       <ol>
         <li>wrapping lists/numpy into <code>Forge.Array</code> objects, which will execute kernels eagerly</li>
-        <li>or by wrapping a function with the decorator <code>@forge</code>, which will run the compiler passes and save the compiled kernel</li>
+        <li>or by wrapping a function with the decorator <code>@forge</code>, which will run the compiler <span class="note-ref" data-note="pass-list">passes</span> and save the compiled kernel</li>
       </ol>
 
       <!-- EPILOGUE & BENCHMARKS -->
