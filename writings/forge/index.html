@@ -422,7 +422,7 @@
     /* ---------- Right Margin Rail (Pinned + Hover Preview Cards) ---------- */
     .pinned-stack {
       position: sticky;
-      top: 4.5rem;
+      top: 7.75rem;
       display: flex;
       flex-direction: column;
       gap: 0.85rem;
@@ -483,13 +483,19 @@
       background: transparent;
       color: var(--muted);
       cursor: pointer;
-      font-size: 0.95rem;
+      font-size: 1rem;
       line-height: 1;
-      padding: 0 0.2rem;
+      width: 1.5rem;
+      height: 1.5rem;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 4px;
+      padding: 0;
     }
 
     .note-unpin:hover {
       color: var(--fg);
+      background: var(--border);
     }
 
     .note-card pre {
