@@ -240,6 +240,10 @@
       scroll-margin-top: 2rem;
     }
 
+    h2[id] {
+      cursor: pointer;
+    }
+
     .act-tag {
       display: inline-block;
       font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
@@ -952,7 +956,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Simultaneously, I realized that my career prospects as an undergrad in computer science were much broader than I had ever realized. At the time, I had a shallow view of software engineering and couldn't differentiate between different roles (I probably still can't, but that's beside the point). Additionally, I was j*bless. I guess I wanted to find something enjoyable to work on in my career. So with that in mind, I asked a friend if he wanted to work on a project. To this, I was suggested exploring GPU kernels. I knew nothing about GPUs other than that they were useful for video games and could train ML models faster, and I thought kernels were either about abstract algebra or operating systems.
+        Simultaneously, I realized that my career prospects as an undergrad in computer science were much broader than I had ever realized. At the time, I had a shallow view of software engineering and couldn't differentiate between different roles (I probably still can't, but that's beside the point). Additionally, I was j*bless. I guess I wanted to find something enjoyable to work on in my career. So with that in mind, I asked a friend if he wanted to work on a project. To this, I was suggested exploring GPU kernels. I knew nothing about GPUs except that they were useful for video games and could train ML models faster, and I thought kernels were either about abstract algebra or operating systems.
       </p>
 
       <p>
@@ -980,26 +984,33 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Let's take a moment to dive into it. It starts with a decorator (<code>@metal</code> on top of a function declaration) that my file <code>forge.py</code> would pick up. The goal of a decorator is to take in the function and spit out another function to be used in its place (called the wrapper). Mine would ingest the function body that was written (I started with a few hardcoded examples: matmul, sum, length). I then used the built-in Python <span class="note-ref" data-note="ast-cs241">ast library</span> to pick up the specific pieces I wanted and (<span class="note-ref" data-note="stupidly-note">stupidly</span>, using string manipulation) combine them into a <code>.metal</code> file that could be run for the desired result.
+        Let's take a moment to dive into it. It starts with a decorator (<code>@metal</code> sitting above a function declaration) that <code>forge.py</code> would pick up. The goal of a decorator is to take in the function and spit out another function to be used in its place (called the wrapper). I made some hardcoded examples to start with, such as matmul, sum, length. Then, the decorator would ingest them and <span class="note-ref" data-note="stupidly-note">stupidly</span> analyze the function body using the Python <span class="note-ref" data-note="ast-cs241">ast library</span>. I would pick up the pieces I wanted and (very sketchily using string manipulation) combine them into a <code>.metal</code>-style string that could be run for the desired result.
       </p>
 
       <p>
-        And now let me hit "run". Okay… is something supposed to happen? Did I mess up? Let me wait a bit. Wow… a <span class="note-ref" data-note="whole-minute">whole minute</span> later, my code proceeds to multiply these two matrices. Okay, what about numpy (which runs on the CPU)? Less than a second. I must be doing something wrong.
+        (Here I skim over many, many details, like my assumption that inputs were only matrices or vectors, etc., details are in the code at the time and the readme. Basically, my aim was just to get a singular most basic example to work.)
+      </p>
+
+      <p>
+        … And now let me hit "run". Okay… is something supposed to happen? Hmm, did I mess up? Let me wait a bit. Wow… A <span class="note-ref" data-note="whole-minute">whole minute</span> later, my code proceeds to multiply these two matrices. Okay, what about NumPy (which runs on the CPU)? Less than a second. I must be doing something wrong.
       </p>
 
       <aside class="lesson">
         <div class="lesson-label">A lesson along the way:</div>
         <p>
-          To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one <span class="note-ref" data-note="bjoin-line">line</span>…
+          To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one line…
+        </p>
+        <p>
+          It turns out that as I was toying around with the obscure library (where both I and the AI chatbot were guessing at its interface), this workaround was used:
         </p>
         <pre><code>data_bytes = b''.join(raw)  # Flatten to a single bytes object</code></pre>
         <p>
-          It turns out that as I was toying around with the obscure library (where both I and the AI chatbot were guessing at its interface), this workaround tried to manipulate the output bytes (which use shared GPU/CPU memory, but are abstract/not owned in Python) into a string before concatenating each byte. It turns out that <code>.join</code> took <code>O(n²)</code> time and was memory inefficient. This was fixed in <span class="note-ref" data-note="bjoin-commit">a single commit</span> (after a lot of trial and error against the opaque interface), bringing it back down to <code>O(n)</code>—roughly a 50× speedup.
+          The line tries to manipulate the output bytes (which use shared GPU/CPU memory, but are abstract/not owned in Python) into a string before concatenating each byte. It turns out that <code>.join</code> takes <code>O(n²)</code> time and is memory inefficient (we'll touch on this more later). This could be fixed with the following <span class="note-ref" data-note="bjoin-commit">commit</span> (after a lot of trial and error against the opaque interface) which reduced the time complexity to <code>O(n)</code>.
         </p>
         <p>So profiling is a thing.</p>
       </aside>
 
-      <p>Okay, it seems like the numbers are reasonable now. That's great. Now what?</p>
+      <p>Okay, it seems like the numbers are reasonable. Now what?</p>
 
       <div class="scroll-break">let's all take a break and scroll for a bit, including myself while writing this</div>
 
@@ -1013,7 +1024,11 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Over the next couple of months, I spent time improving the existing Forge substantially. Well, mostly ripping out the <span class="note-ref" data-note="old-code-branch">old code</span> (with lessons I learned from my internship about how codebases are set up, etc.).
+        Over the next couple of months, I spent time improving the existing Forge substantially.
+      </p>
+
+      <p>
+        Well, mostly ripping out the <span class="note-ref" data-note="old-code-branch">old code</span> (with lessons I learned from my internship about how codebases are set up, etc.).
       </p>
 
       <p>
@@ -1055,14 +1070,14 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
           One test that updated a view and had the CPU check if the change occurred failed once. Running it again showed that it passed after. This was a flaky test, as it's totally possible (especially for simple changes) that the GPU finished its computation before the CPU decided to read back. The issue is, perhaps, apparent at this point.
         </p>
         <p>
-          We need to associate <code>write_event</code>s with their respective <code>metal_buffer</code>s and not have them owned by <code>array_handle</code> independently. More concretely, from the perspective of an <code>array_handle</code>, owning <code>metal_buffer</code> and <code>write_event</code> separately is not the right level of abstraction. I wrapped both of these into <code>ArrayStorage</code> so they are treated as a group—which also simplifies freeing both objects at once via <code>shared_ptr</code>. It got fixed in <span class="note-ref" data-note="pr-7">this PR</span>.
+          We need to associate <code>write_event</code>s with their respective <code>metal_buffer</code>s and not have them owned by <code>array_handle</code> independently. More concretely, from the perspective of an <code>array_handle</code>, the ownership of a <code>metal_buffer</code> and <code>write_event</code>s is not the right level of abstraction. I wrapped both of these into <code>arrayStorage</code> and instead they can be treated as a group. This also simplifies freeing of both objects at once (using <code>shared_ptr</code>). It got fixed by this <span class="note-ref" data-note="pr-7">PR</span>.
         </p>
       </aside>
 
-      <p>At this stage, I made a quick first release (<code>0.0.1</code>) to PyPI.</p>
+      <p>At this stage, I made a quick first release to PyPI.</p>
 
       <p>
-        Now I had most of the basic operations down, and they could combine to make useful programs. I used Forge to build a simple Feedforward NeuralNet for classic MNIST digit classification (<a class="ext" href="https://github.com/kellen-sun/Forge/blob/main/py/examples/MLP.py" target="_blank" rel="noopener">MLP.py</a>)—it trains on Apple Silicon using the library. Truly, I'd say reaching this point was the bulk of my work, and I was past the hardest struggles of conceptual understanding, yet much more code was to come.
+        Now at this point, I had most of the basic operations down, and they could at least combine to make useful programs. Here I used Forge to make a simple Feedforward NeuralNet to do the classic MNIST digit classification: <a class="ext" href="https://github.com/kellen-sun/Forge/blob/main/py/examples/MLP.py" target="_blank" rel="noopener">MLP.py</a>. It trains on Apple Silicon using the library. Truly, I'd say reaching this point was the bulk of my work, and I was past the hardest struggles of conceptual understanding, yet much more code is to come.
       </p>
 
       <p>
@@ -1213,22 +1228,21 @@ def f(x, y):
       <aside class="lesson">
         <div class="lesson-label">Last lesson, mutating agents:</div>
         <p>
-          Remember that comment I left in <code>memory_arena.cpp</code> back in February? Consider fusing the elementwise operations in our worked example into one kernel. <em>Where</em> should we place it? Parts of it happen before the in-place update <code>x[0] = 99.0</code> (reading the old <code>x</code>), and parts of it happen after (reading the new <code>x</code>). If fusion pulls everything into a single kernel at the end, <code>a = x + y</code> accidentally reads the overwritten <code>99.0</code>—returning <code>[200, 6, 8, 10]</code> instead of <code>[102, 6, 8, 10]</code>!
+          Consider the fusion of the three operations shown in the diagram below into Kernel 2. Where should we place it? Parts of it happen before the update <code>x[0]</code> and parts of it after. There doesn't seem to be a correct general answer. Here's what we can do:
         </p>
-        <p>There are two ways to handle this:</p>
         <ol>
-          <li>Refuse to fuse across in-place updates.</li>
-          <li>Version storage logically and snapshot the old buffer right before an overwrite whenever a later kernel still needs it.</li>
+          <li>Not fuse across these updates</li>
+          <li>Make a copy to be used for our fused kernel</li>
         </ol>
         <p>
-          We settled on the second option (<a class="ext" href="https://github.com/kellen-sun/Forge/pull/67" target="_blank" rel="noopener"><code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code></a>): every in-place <code>UPDATE</code> gets a new logical version so optimization passes stay clean, and if a fused kernel still needs an older version after an overwrite, a <code>COPY</code> is inserted right before the write (with zero overhead when a graph has no in-place updates).
+          I settled on the second option for the fix (<a class="ext" href="https://github.com/kellen-sun/Forge/pull/67" target="_blank" rel="noopener">PR #67</a>).
         </p>
         <figure class="diagram" style="margin: 1rem 0;">
           <img src="img/diagram_4_fusion_and_aliasing.png" alt="Elementwise fusion with and without functionalization and stale read snapshots" loading="lazy">
           <figcaption>Left: naive fusion reads overwritten <code>x[0] = 99.0</code> and returns <code>200</code>. Right: <code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code> preserves <code>x_v0</code> and returns <code>102</code>.</figcaption>
         </figure>
         <p>
-          This bug took quite a while to find, as I had let the agents write the tests (and just wasn't aware of this class of errors at the time). It shows that agents will still make <span class="note-ref" data-note="agent-mistakes">mistakes</span>—they enhance productivity, but can't be overly relied upon. Importantly, for the goals of this project, my reliance on agents in this section of the codebase made learning much harder down the line.
+          This bug took quite a while to find, as I had let the agents write the tests (and also just wasn't aware of this class of errors at the time). This shows that agents will still make <span class="note-ref" data-note="agent-mistakes">mistakes</span>, that they enhance productivity, but can't be overly relied upon. Importantly, also for the goals of this project, my reliance on agents in this section of the codebase made learning much harder down the line.
         </p>
       </aside>
 
@@ -1267,20 +1281,20 @@ def f(x, y):
       </div>
 
       <p>
-        Clearly, fusion and the JIT compiler work, as can be seen by the huge speedup over the eager path—and even edging out eager PyTorch MPS and eager MLX on pure fused chains! Using Apple's <span class="note-ref" data-note="mps-matmul-link">MPS matmul</span> keeps eager matmul on par with other libraries, while more tuning (like <span class="note-ref" data-note="define-tiling">threadgroup tiling</span> or <code>simdgroup_matrix</code>) would be needed to make the compiled matmul kernel fast. <code>mx.compile</code> is still best.
+        Clearly, fusion and the JIT compiler work, as can be seen by improved performance compared to the eager path and compared to PyTorch MPS and eager MLX. The use of the <span class="note-ref" data-note="mps-matmul-link">MPS matmul</span> keeps us on par with other libraries, but more tuning (like <span class="note-ref" data-note="define-tiling">threadgroup tiling</span>) would be needed to get the compiled matmul kernel faster. <code>mx.compile</code> is still best.
       </p>
 
       <p>
-        I'm unsure if I'll work on this further—maybe I'll explore something else in the future. This was fun, though, and it was a long journey with a lot of learning. I'm open to reviewing PRs if you'd like to contribute to the project and extend it in your own ways. I'll be heading to Tesla and working on similar concepts in industry, which is exciting!
+        I'm unsure if I'll work on this further. Maybe I'll explore something else in the future. This was fun, though, and it was a long journey with a lot of learning. I'm open to reviewing PRs if you'd like to contribute to the project and extend it in your own ways. I'll be heading to Tesla and working on similar concepts in industry, which is exciting!
       </p>
 
       <h3>Some Takeaways</h3>
       <ul>
         <li>Diving headfirst will always beat hours of research beforehand.</li>
-        <li>I learned far more than I would've if I had used today's AI coding agents from day one. The end product would be better, but the journey worse. Struggling with the fundamentals taught me concepts I otherwise wouldn't have grasped—yet I'm still unsure how to balance that with productivity in today's AI-centric workflow. Working on this was truly enjoyable; I loved the tinkering and learning. Maybe that's the difference between work and a hobby.</li>
-        <li>Deep technical exploration in areas that spiked my curiosity grew me in career orientation and technical knowledge in ways I doubt anything else could.</li>
-        <li>Building the tools that people use gives you a much better understanding of those tools—and how to use them.</li>
-        <li>While this project wouldn't be possible without AI, an overreliance would cancel out the most important fruit of the work: learning and enjoyment of the process!</li>
+        <li>I learned more than I would've if I used today's AI agents/coding tools. The end product would be better, but the journey worse. I think struggling with the fundamentals taught me concepts that I otherwise wouldn't have grasped. Yet, I'm unsure how to combine this with productivity/output in today's AI-centric software development process. Working on this was truly enjoyable; I loved the tinkering and learning. And maybe that's the difference between work and a hobby.</li>
+        <li>Deep technical exploration in areas that spiked my curiosity grew me in career orientation and technical knowledge in ways I doubt other ways could.</li>
+        <li>Building the tools that are used gives you a better understanding of the tools, and of how to use them.</li>
+        <li>While this project wouldn't be possible without AI, an overreliance would cancel out the most important fruit brought by my work: learning and enjoyment of the process!</li>
       </ul>
 
       <h3>Here's some additional more cutting edge concepts if you're curious:</h3>
@@ -1296,10 +1310,10 @@ def f(x, y):
         Thanks to <a class="ext" href="https://github.com/BillJJ" target="_blank" rel="noopener">@BillJJ</a> and <a class="ext" href="https://github.com/DawDa07" target="_blank" rel="noopener">@DawDa07</a> for contributing to the project, and to many friends for looking over this essay.
       </p>
       <p class="footer-note">
-        Feel free to contact me if you have questions, want to discuss, or just connect.
+        Feel free to contact me if you have questions or just want to connect.
       </p>
       <p class="footer-note">
-        I also had an agent look through the repository commit log and it gave this (overdramatized) recounting of <span class="note-ref" data-note="agent-recounting">events</span>. (It's a fun skim if you're interested in the technical commit timeline.)
+        I had an agent look through the repository commit log, and it gave this (overdramatized) recounting of <span class="note-ref" data-note="agent-recounting">events</span>. (It's a fun skim if ur interested in technical details.)
       </p>
     </article>
 
@@ -1414,7 +1428,7 @@ def f(x, y):
     },
     "generated-kernel": {
       "label": "Generated Metal Shader (.metal)",
-      "html": "Exact MSL emitted by Forge 0.1.0 for <code>(a + b) * 2.0</code>—notice <code>+</code> and <code>*</code> fused in registers and <code>2.0</code> broadcast with stride <code>0L</code>:<pre><code>#include &lt;metal_stdlib&gt;\nusing namespace metal;\n\nkernel void op_2_const(\n    device float* Out [[buffer(0)]],\n    uint gid [[thread_position_in_grid]]) {\n  Out[gid] = 2.000000000e+00f;\n}\n\nkernel void op_3_fused(\n    device float* Out [[buffer(0)]],\n    const device float* A0 [[buffer(1)]],\n    const device float* A1 [[buffer(2)]],\n    const device float* A2 [[buffer(3)]],\n    uint gid [[thread_position_in_grid]]) {\n  // A0, A1 stride 1L; A2 (2.0) stride 0L\n  float v0 = A0[gid];\n  float v1 = A1[gid];\n  float v2 = A2[0];\n  float t0 = v0 + v1;\n  float t1 = t0 * v2;\n  Out[gid] = t1;\n}</code></pre>"
+      "html": "Exact MSL emitted by Forge 0.1.0 for <code>(a + b) * 2.0</code>:<pre><code>#include &lt;metal_stdlib&gt;\nusing namespace metal;\n\nkernel void op_2_const(\n    device float* Out [[buffer(0)]],\n    uint gid [[thread_position_in_grid]]) {\n  Out[gid] = 2.000000000e+00f;\n}\n\nkernel void op_3_fused(\n    device float* Out [[buffer(0)]],\n    const device float* A0 [[buffer(1)]],\n    const device float* A1 [[buffer(2)]],\n    const device float* A2 [[buffer(3)]],\n    uint gid [[thread_position_in_grid]]) {\n  // A0, A1 stride 1L; A2 (2.0) stride 0L\n  float v0 = A0[gid];\n  float v1 = A1[gid];\n  float v2 = A2[0];\n  float t0 = v0 + v1;\n  float t1 = t0 * v2;\n  Out[gid] = t1;\n}</code></pre>"
     },
     "denoise-code": {
       "label": "Original Repo Artifact",
@@ -1463,10 +1477,6 @@ def f(x, y):
     "profiler-detail": {
       "label": "Profiler Output",
       "html": "…and what was called, and how many times."
-    },
-    "bjoin-line": {
-      "label": "The Offending Line",
-      "html": "<code>data_bytes = b''.join(raw)</code> in <a href=\"https://github.com/kellen-sun/Forge/commit/0cfeb18f66a66d6d1a035373e083cdd962a7fde2\" target=\"_blank\" rel=\"noopener\">commit 0cfeb18 ↗</a>."
     },
     "bjoin-commit": {
       "label": "GitHub Commit",
@@ -1682,6 +1692,13 @@ def f(x, y):
       window.addEventListener("scroll", updateProgress, { passive: true });
       window.addEventListener("resize", updateProgress);
       updateProgress();
+
+      headings.forEach(function (h) {
+        h.addEventListener("click", function () {
+          history.pushState(null, "", "#" + h.id);
+          h.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
 
       /* ---------- 2. Hover-to-Peek / Click-to-Pin Margin Notes ---------- */
       var notesData = JSON.parse(document.getElementById("notes-data").textContent);
