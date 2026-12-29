@@ -240,6 +240,10 @@
       scroll-margin-top: 2rem;
     }
 
+    h2[id] {
+      cursor: pointer;
+    }
+
     .act-tag {
       display: inline-block;
       font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
@@ -1682,6 +1686,13 @@ def f(x, y):
       window.addEventListener("scroll", updateProgress, { passive: true });
       window.addEventListener("resize", updateProgress);
       updateProgress();
+
+      headings.forEach(function (h) {
+        h.addEventListener("click", function () {
+          history.pushState(null, "", "#" + h.id);
+          h.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      });
 
       /* ---------- 2. Hover-to-Peek / Click-to-Pin Margin Notes ---------- */
       var notesData = JSON.parse(document.getElementById("notes-data").textContent);
