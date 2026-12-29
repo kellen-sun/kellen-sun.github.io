@@ -422,7 +422,7 @@
     /* ---------- Right Margin Rail (Pinned + Hover Preview Cards) ---------- */
     .pinned-stack {
       position: sticky;
-      top: 4.5rem;
+      top: 7.75rem;
       display: flex;
       flex-direction: column;
       gap: 0.85rem;
@@ -483,13 +483,19 @@
       background: transparent;
       color: var(--muted);
       cursor: pointer;
-      font-size: 0.95rem;
+      font-size: 1rem;
       line-height: 1;
-      padding: 0 0.2rem;
+      width: 1.5rem;
+      height: 1.5rem;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 4px;
+      padding: 0;
     }
 
     .note-unpin:hover {
       color: var(--fg);
+      background: var(--border);
     }
 
     .note-card pre {
@@ -1156,13 +1162,13 @@ def f(x, y):
           My interviewer then pointed at the line where I cached the result of the backend in Python using the key <code>(id(fn), input_metas)</code>. "Wouldn't this break if <code>fn</code> is deleted and then a new function is made that takes its id?" my interviewer said. Turns out they were right. This was indeed a bug, albeit, I think, quite subtle.
         </p>
         <p>
-          After the interview, when I had free time, I made a <span class="note-ref" data-note="pr-40">PR</span> to fix the bug by replacing my dictionary keyed on <code>id(fn)</code> with a <code>WeakKeyDictionary</code>, whose keys get removed automatically when the keyed object is deleted.
+          After the interview, when I had free time, I made a <span class="note-ref" data-note="pr-40">PR</span> to fix the bug by replacing my use of the dictionary based on <code>id(fn)</code> with a <code>WeakKeyDictionary</code>, whose keys get removed when the keyed object is deleted.
         </p>
         <p>Through this unorthodox interview, it dawned on me that:</p>
         <ol>
-          <li>Despite the work I had put in, this project was definitely <span class="note-ref" data-note="simple-loc"><em>simple</em></span> compared to production libraries.</li>
-          <li>My interviewer's extensive experience made spotting that bug effortless—experience writing and reading code is still incredibly valuable (despite AI agents).</li>
-          <li>At least I didn't have an entire project authored by Claude that I couldn't discuss for an hour.</li>
+          <li>Despite the work I had put in, this project was definitely <span class="note-ref" data-note="simple-loc"><em>simple</em></span> compared to production libraries</li>
+          <li>My interviewer's extensive experience probably made it simple, and I realized that experience writing and reading code was incredibly valuable (despite AI agents)</li>
+          <li>At least I didn't have an entire project authored by Claude that I couldn't discuss</li>
         </ol>
       </aside>
 
@@ -1194,7 +1200,7 @@ def f(x, y):
       </p>
 
       <p>
-        Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler <span class="note-ref" data-note="pass-list">passes</span>/optimizations (including the very important fusion) and complex codegen.
+        Finally, I added some code to compile Metal on the fly! We can now produce kernels that reuse the same memory buffer. It's not much, but it's honest work. I'd like to have more, though, as I was still lacking compiler passes/optimizations (including the very important fusion) and complex codegen.
       </p>
 
       <div class="scroll-break">ok I hear you begging, go scroll</div>
@@ -1224,7 +1230,7 @@ def f(x, y):
       </figure>
 
       <p>
-        The agents worked concurrently on a list of compiler passes I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
+        The agents worked concurrently on a <span class="note-ref" data-note="pass-list">list of compiler passes</span> I wanted to include, and I reviewed their outputs as I would review the work of a coworker. This started with simple passes that were all correct (DCE, CSE, Constant folding). This led me to build confidence in the agents on my project, and I got lazier in my reviews.
       </p>
 
       <p>
@@ -1259,14 +1265,14 @@ def f(x, y):
       </p>
 
       <ol>
-        <li>Wrapping lists/NumPy arrays into <code>Forge.Array</code> objects, which execute kernels eagerly, or</li>
-        <li>Wrapping a function with the <code>@forge</code> decorator, which runs the 8 compiler passes and caches the compiled Metal kernel.</li>
+        <li>wrapping lists/numpy into <code>Forge.Array</code> objects, which will execute kernels eagerly</li>
+        <li>or by wrapping a function with the decorator <code>@forge</code>, which will run the compiler passes and save the compiled kernel</li>
       </ol>
 
       <!-- EPILOGUE & BENCHMARKS -->
       <h2 id="epilogue">What's ahead? Epilogue and benchmarks <span class="act-tag">0 commits :)</span></h2>
 
-      <p>How does it perform? Here's what we've all been waiting for (measured on an Apple M2 against <code>forge-metal 0.1.0</code>, median ms over 25 runs, lower is better):</p>
+      <p>How does it perform? Here's what we've all been waiting for:</p>
 
       <!-- Interactive Benchmark Explorer -->
       <div class="bench-widget" id="benchWidget">
