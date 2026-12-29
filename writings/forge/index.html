@@ -584,6 +584,101 @@
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
     }
 
+    /* ---------- Fullscreen Modal (Agent Recounting) ---------- */
+    .story-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      display: none;
+      place-items: center;
+      z-index: 110;
+      padding: 1.5rem;
+    }
+
+    .story-modal.open {
+      display: grid;
+    }
+
+    .story-modal-dialog {
+      width: min(820px, 100%);
+      max-height: 88vh;
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .story-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.4rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    }
+
+    .story-modal-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--fg);
+    }
+
+    .story-modal-close {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      border-radius: 6px;
+      width: 2rem;
+      height: 2rem;
+      font-size: 1.15rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .story-modal-close:hover {
+      color: var(--fg);
+      border-color: var(--fg);
+    }
+
+    .story-modal-body {
+      padding: 1.4rem 1.7rem 2rem;
+      overflow-y: auto;
+      font-size: 0.96rem;
+      line-height: 1.65;
+    }
+
+    .story-modal-body h3 {
+      margin: 1.5rem 0 0.45rem;
+      font-size: 1.12rem;
+    }
+
+    .story-modal-body h3:first-child {
+      margin-top: 0;
+    }
+
+    .story-modal-body .act-intro {
+      margin: 0 0 0.65rem;
+      font-style: italic;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .story-modal-body ul {
+      margin: 0 0 1rem;
+      padding-left: 1.35rem;
+    }
+
+    .story-modal-body li {
+      margin-bottom: 0.45rem;
+    }
+
     /* ---------- Interactive Benchmark Explorer ---------- */
     .bench-widget {
       margin: 1.6rem 0 2rem;
@@ -1203,6 +1298,89 @@ def f(x, y):
     <img id="lightboxImg" src="" alt="">
   </div>
 
+  <!-- Fullscreen Modal for Agent Git Archaeology Recounting -->
+  <div class="story-modal" id="agentModal" role="dialog" aria-modal="true" aria-labelledby="agentModalTitle">
+    <div class="story-modal-dialog">
+      <div class="story-modal-head">
+        <span class="story-modal-title" id="agentModalTitle">1. The Narrative Arc (5 Chapters from Git History)</span>
+        <button class="story-modal-close" id="agentModalClose" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="story-modal-body">
+        <h3>Act I: The Pure-Python Prototype (Apr–May 2025 · 9 commits)</h3>
+        <p class="act-intro">Started as a Python-to-Metal transpiler experiment (originally even tested on a <code>.wav</code> audio denoiser!).</p>
+        <ul>
+          <li><strong>Apr 23–24, 2025 (<code>c2c7e82</code> → <code>99f276b</code>):</strong> Built a decorator + transpiler (<code>decorator.py</code>, <code>transpiler.py</code>, <code>loadMetal.py</code>) handling binops, a custom sum kernel, scalars, type inference, matrices, and matmul.</li>
+          <li><strong>Apr 30 – May 1, 2025 (<code>0cfeb18</code> → <code>53cfdcc</code>):</strong> First real performance lessons:
+            <ul>
+              <li><strong>~50× speedup</strong> replacing an <code>O(n²)</code> <code>b''.join()</code> serialization loop with a linear path (<code>0cfeb18</code>).</li>
+              <li><strong>~10× matmul speedup</strong> switching to Apple's built-in MPS matmul shader, fixing a <code>leftMat</code> overwrite bug, and using <code>memoryview</code> instead of converting through bytes (<code>c84f6b9</code>).</li>
+              <li>Reused the Metal command queue, ran GPU compute asynchronously, and stopped zero-initializing temp/output buffers (<code>53cfdcc</code>).</li>
+            </ul>
+          </li>
+          <li><strong>Why this matters for the blog:</strong> It shows <em>why</em> you hit a ceiling with a pure-Python wrapper and decided to burn it down and rewrite the backend properly in C++/Objective-C++.</li>
+        </ul>
+
+        <h3>Act II: The C++ &amp; Metal Eager Engine (Nov 2025 – Apr 2026 · 91 commits)</h3>
+        <p class="act-intro">All pre-coding-agent. This is where Forge became a real array/tensor library.</p>
+        <ul>
+          <li><strong>The Rewrite (<code>fff59a6</code>, Nov 15, 2025):</strong> Started fresh with a C++/Obj-C++ backend (<code>ArrayHandle</code>) and Metal integration (<code>161e1eb</code>).</li>
+          <li><strong>Zero-copy &amp; Lazy Sync (<code>3501821</code>, <code>ecda1d6</code>, <code>bede8ea</code>, Nov 2025):</strong>
+            <ul>
+              <li>Ripped out <code>std::vector&lt;float&gt;</code> from <code>ArrayHandle</code> to reuse <code>MTLBuffer</code> pointers directly (unified memory on Apple Silicon!) and exposed <code>std::span&lt;const float&gt;</code>.</li>
+              <li>Added lazy GPU synchronization so consecutive ops stream asynchronously without stalling the CPU until data is actually read back.</li>
+            </ul>
+          </li>
+          <li><strong>Views, Strides, Offsets &amp; Broadcasting (Dec 2025, PR #5 &amp; #7):</strong>
+            <ul>
+              <li>Added N-D <code>shape</code>, <code>strides</code>, and <code>offset</code> so slicing, <code>transpose</code>, and contiguous <code>reshape</code> are zero-copy views (<code>1aae9b1</code>, <code>d91be02</code>, <code>cc7eefb</code>).</li>
+              <li>Crucial subtle fix (<code>dbbfe6b</code>): <strong>sharing <code>write_event</code> with views</strong> so mutating a view synchronizes properly with the underlying buffer.</li>
+              <li><code>@DawDa07</code> contributed elementwise ops, Metal kernels, and view/indexing/empty-array test coverage (PR #1, #4, #5).</li>
+            </ul>
+          </li>
+          <li><strong>Matmul &amp; Benchmarking against NumPy / PyTorch MPS / MLX (Dec 2025 – Jan 2026, PR #8):</strong> Built batched matmul; <code>@BillJJ</code> fixed a batch-shape over-iteration bug (<code>1643e1e</code>), added <code>@autoreleasepool</code> (<code>0507b12</code>) to stop Objective-C memory leaks, and wrote <code>benchmarks/compare_frameworks.py</code> (<code>feb3390</code>) comparing Forge vs. NumPy, PyTorch (MPS), and MLX across square, rectangular, batched, and Transformer shapes.</li>
+          <li><strong>From <code>pybind</code> to <code>nanobind</code>, <code>gtest</code>, CI on M1, &amp; PyPI <code>0.0.1</code> (Feb – Apr 2026):</strong>
+            <ul>
+              <li>Migrated bindings to <code>nanobind</code> (<code>0b79bef</code>), added <code>gtest</code> + GitHub Actions CI on Apple Silicon runners (<code>9ea5482</code>), implemented <code>rand</code>, <code>zeros</code>, in-place ops, broadcasting, and <code>sum</code> reductions (<code>b82c684</code> → <code>6e08e6b</code>).</li>
+              <li>Trained an actual <strong>MNIST MLP from scratch</strong> in Forge (<code>MLP.py</code>) — 2 hidden layers, <code>tanh</code>, softmax, cross-entropy, manual backprop, weight decay.</li>
+              <li>Published <code>forge-metal 0.0.1</code> to PyPI (<code>3bfceab</code>, Apr 24, 2026) — renamed to <code>forge-metal</code> because <code>forge</code> was taken!</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3>Act III: Designing the <code>@forge</code> Tracer &amp; Memory Arena (Jan – Aug 2026 · 31 commits)</h3>
+        <p class="act-intro">Also pre-coding-agent — you laid the entire compiler foundation before touching coding agents.</p>
+        <ul>
+          <li><strong>Symbolic Tracing (<code>4db2ebb</code> → <code>1956643</code>, Jan–Feb 2026):</strong> Built <code>SymbolicArray</code> and <code>@forge</code> so calling a Python function traces operations into a flat IR graph, cached per <code>(fn, (shape, offset, strides))</code> via <code>WeakKeyDictionary</code> (fixed a subtle cache-hit &amp; shared-decorator bug in Aug 2026, PR #40).</li>
+          <li><strong>Static Memory Arena (<code>722a234</code> → <code>540d42b</code>, Feb 2026):</strong> Wrote a static lifetime analyzer + greedy best-fit buffer allocator (<code>MemoryArena</code>) that maps all intermediate tensors into a single recycled GPU buffer (excluding <code>INPUT</code> and the final output). <em>Great foreshadowing quote in <code>memory_arena.cpp</code>:</em> you literally wrote a comment in Feb 2026 warning about views aliasing storage and read/write hazards — the exact bug class that would dominate Act V!</li>
+          <li><strong>Runtime MSL Compilation (<code>44eb42f</code> → <code>74776cf</code>, Feb 2026):</strong> Wired <code>newLibraryWithSource</code> with <code>MTLMathModeFast</code> to JIT-compile generated Metal Shading Language strings into <code>MTLComputePipelineState</code>s.</li>
+        </ul>
+
+        <h3>Act IV: The September Compiler Sprint (Sept 2026 · 124 commits)</h3>
+        <p class="act-intro">Where coding agents entered the workflow — turning a solid foundation into a full optimizing JIT compiler.</p>
+        <ul>
+          <li><strong>LLVM/MLIR-inspired IR &amp; Pass Manager (<code>d50a169</code>, Sept 13):</strong> Introduced a clean <code>Pass</code> / <code>PassManager</code> architecture with <code>VerifyPass</code> running invariants between transformations.</li>
+          <li><strong>Byte-for-Byte Codegen Golden Tests (<code>2c942d9</code>, <code>5799b67</code>):</strong> Created <code>.in</code> → <code>.out</code> golden tests for <code>generateKernels</code> (plus <code>view_golden.py</code> to pretty-print compact MSL) and an ABI sync test (<code>test_py_cpp_abi.cpp</code>, PR #51) keeping Python/C++ opcodes and kernel names locked in sync.</li>
+          <li><strong>Full Op Coverage in Codegen:</strong> Landed codegen for elementwise binary/unary ops, <code>sum</code> (with multi-thread global reduction, PR #47), <code>zeros</code>, <code>rand</code>, in-place <code>UPDATE</code> + arithmetic updates (<code>+=</code>, <code>-=</code>, etc., PR #55), and 2D/vector/3D+ batched <code>matmul</code> sharing batch math with the eager path (PR #56).</li>
+          <li><strong>Core Optimization Passes:</strong> <code>ShapeInferPass</code> (PR #45), <code>CanonicalizePass</code> (PR #44 — e.g., eliminating identity reshapes), <code>ConstantFoldPass</code> (PR #57), <code>CSEPass</code> (PR #58), and <code>DCEPass</code> (PR #43, later made less conservative around updates).</li>
+        </ul>
+
+        <h3>Act V: Fusion, Aliasing Bugs, and <code>v0.1.0</code> (Oct – Nov 2026 · 25 commits)</h3>
+        <p class="act-intro">The most technically interesting compiler war stories in the entire repo.</p>
+        <ul>
+          <li><strong>Elementwise Fusion (<code>76749e7</code>, <code>342850e</code>, PR #61, Oct 9–12):</strong> Built <code>ElementwiseFusionPass</code> + MSL codegen: walks backward from the output root, inlining single-use, same-layout elementwise chains (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, unary ops like <code>exp</code>, <code>tanh</code>) into a single <code>FUSED_ELEMENTWISE</code> node and emitting <strong>one Metal kernel</strong> instead of <code>N</code> dispatches and <code>N-1</code> intermediate GPU memory round-trips.</li>
+          <li><strong>The Aliasing / Mutation Bug Hunt (PR #62, #63, #65, #67):</strong>
+            <ul>
+              <li><strong>Bug 1 (<code>1a7c310</code>, <code>@BillJJ</code>):</strong> <code>CSEPass</code> was merging identical reads of an array <em>across an in-place write</em> to its underlying storage (returning stale values!). Fixed with write versioning.</li>
+              <li><strong>Bug 2 (<code>55a09cb</code> &amp; <code>9cb2c46</code>, <code>@BillJJ</code> + Kellen):</strong> Once you have views + in-place <code>UPDATE</code> + kernel fusion, a fused kernel can end up reading a buffer that an in-place update already mutated.</li>
+              <li><strong>The Real Fix — SSA-style Functionalization + Stale Read Snapshots (PR #67, Nov 16):</strong> <code>FunctionalizePass</code> (<code>cpp/src/functionalize.cpp</code>) gives every in-place <code>UPDATE</code> a new logical version of its storage and rewires subsequent reads (even through views!); <code>SnapshotStaleReadsPass</code> (<code>cpp/src/snapshot_stale_reads.cpp</code>) detects if any consumer (like a fused kernel) still needs an older version after an in-place <code>UPDATE</code> overwrites it, and inserts a <code>COPY</code> right before the overwrite. Zero overhead when a graph has no in-place updates.</li>
+            </ul>
+          </li>
+          <li><strong>The Final 8-Pass Pipeline &amp; <code>v0.1.0</code> Release (Nov 16, 2026):</strong> <code>ShapeInfer</code> → <code>Functionalize</code> → <code>Canonicalize</code> → <code>ConstantFold</code> → <code>CSE</code> → <code>ElementwiseFusion</code> → <code>DCE</code> → <code>SnapshotStaleReads</code> → <code>generateKernels</code> → <code>MemoryArena</code> → Metal JIT.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
   <!-- Modular Note Data (Easy to update whenever Google Doc changes!) -->
   <script id="notes-data" type="application/json">
   {
@@ -1447,8 +1625,9 @@ def f(x, y):
       "html": "Load small tiles of a matrix at a time to use the built-in matmul instruction."
     },
     "agent-recounting": {
-      "label": "Agent Git Archaeology Summary",
-      "html": "<strong>280 commits · Apr 2025 – Nov 2026</strong><br>• <em>Act I (9):</em> Audio denoiser, Python AST transpiler, 50× <code>b''.join()</code> fix.<br>• <em>Act II (91):</em> C++/Obj-C++ rewrite, <code>std::span</code>, views/strides, <code>ArrayStorage</code>, MNIST MLP, PyPI <code>0.0.1</code>.<br>• <em>Act III (31):</em> <code>SymbolicArray</code>, <code>MemoryArena</code>, Metal JIT, <code>WeakKeyDictionary</code> fix.<br>• <em>Act IV–V (149):</em> 8-pass MLIR-inspired optimizer, golden tests, elementwise fusion, functionalization, PyPI <code>0.1.0</code>."
+      "label": "Agent Git Archaeology",
+      "modal": "agentModal",
+      "html": "An overdramatized 5-act technical recounting of all 280 commits (Apr 2025 – Nov 2026). <strong>Click to open fullscreen ↗</strong>"
     }
   }
   </script>
@@ -1519,7 +1698,7 @@ def f(x, y):
               (isPinned ? '<button class="note-unpin" data-unpin="' + id + '" aria-label="Unpin">×</button>' : "") +
             '</div>' +
             '<div class="note-card-body">' + note.html + '</div>' +
-            (!isPinned ? '<div class="note-card-foot">Click to pin</div>' : "") +
+            (!isPinned ? '<div class="note-card-foot">' + (note.modal ? "Click to open fullscreen" : "Click to pin") + '</div>' : "") +
           '</div>'
         );
       }
@@ -1572,6 +1751,15 @@ def f(x, y):
       }
 
       function togglePin(id) {
+        var note = notesData[id];
+        if (note && note.modal) {
+          var modal = document.getElementById(note.modal);
+          if (modal) {
+            hoverAnchor.classList.remove("show");
+            modal.classList.add("open");
+            return;
+          }
+        }
         if (isMobile()) {
           openMobileNote(id);
           return;
@@ -1620,9 +1808,12 @@ def f(x, y):
         }
       });
 
-      /* ---------- 3. Diagram Lightbox ---------- */
+      /* ---------- 3. Diagram Lightbox & Fullscreen Modal ---------- */
       var lightbox = document.getElementById("lightbox");
       var lightboxImg = document.getElementById("lightboxImg");
+      var agentModal = document.getElementById("agentModal");
+      var agentModalClose = document.getElementById("agentModalClose");
+
       document.querySelectorAll("figure.diagram img").forEach(function (img) {
         img.addEventListener("click", function () {
           lightboxImg.src = img.src;
@@ -1633,9 +1824,18 @@ def f(x, y):
       lightbox.addEventListener("click", function () {
         lightbox.classList.remove("open");
       });
+      agentModalClose.addEventListener("click", function () {
+        agentModal.classList.remove("open");
+      });
+      agentModal.addEventListener("click", function (e) {
+        if (e.target === agentModal) {
+          agentModal.classList.remove("open");
+        }
+      });
       document.addEventListener("keydown", function (e) {
         if (e.key === "Escape") {
           lightbox.classList.remove("open");
+          agentModal.classList.remove("open");
           mobileDrawer.classList.remove("open");
         }
       });
