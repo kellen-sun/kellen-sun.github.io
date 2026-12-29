@@ -956,7 +956,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Simultaneously, I realized that my career prospects as an undergrad in computer science were much broader than I had ever realized. At the time, I had a shallow view of software engineering and couldn't differentiate between different roles (I probably still can't, but that's beside the point). Additionally, I was j*bless. I guess I wanted to find something enjoyable to work on in my career. So with that in mind, I asked a friend if he wanted to work on a project. To this, I was suggested exploring GPU kernels. I knew nothing about GPUs other than that they were useful for video games and could train ML models faster, and I thought kernels were either about abstract algebra or operating systems.
+        Simultaneously, I realized that my career prospects as an undergrad in computer science were much broader than I had ever realized. At the time, I had a shallow view of software engineering and couldn't differentiate between different roles (I probably still can't, but that's beside the point). Additionally, I was j*bless. I guess I wanted to find something enjoyable to work on in my career. So with that in mind, I asked a friend if he wanted to work on a project. To this, I was suggested exploring GPU kernels. I knew nothing about GPUs except that they were useful for video games and could train ML models faster, and I thought kernels were either about abstract algebra or operating systems.
       </p>
 
       <p>
@@ -994,11 +994,14 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       <aside class="lesson">
         <div class="lesson-label">A lesson along the way:</div>
         <p>
-          To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one <span class="note-ref" data-note="bjoin-line">line</span>…
+          To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one line…
+        </p>
+        <p>
+          It turns out that as I was toying around with the obscure library (where both I and the AI chatbot were guessing at its interface), this workaround was used:
         </p>
         <pre><code>data_bytes = b''.join(raw)  # Flatten to a single bytes object</code></pre>
         <p>
-          It turns out that as I was toying around with the obscure library (where both I and the AI chatbot were guessing at its interface), this workaround tried to manipulate the output bytes (which use shared GPU/CPU memory, but are abstract/not owned in Python) into a string before concatenating each byte. It turns out that <code>.join</code> took <code>O(n²)</code> time and was memory inefficient. This was fixed in <span class="note-ref" data-note="bjoin-commit">a single commit</span> (after a lot of trial and error against the opaque interface), bringing it back down to <code>O(n)</code>—roughly a 50× speedup.
+          The line tries to manipulate the output bytes (which use shared GPU/CPU memory, but are abstract/not owned in Python) into a string before concatenating each byte. It turns out that <code>.join</code> takes <code>O(n²)</code> time and is memory inefficient (we'll touch on this more later). This could be fixed with the following <span class="note-ref" data-note="bjoin-commit">commit</span> (after a lot of trial and error against the opaque interface) which reduced the time complexity to <code>O(n)</code>.
         </p>
         <p>So profiling is a thing.</p>
       </aside>
@@ -1467,10 +1470,6 @@ def f(x, y):
     "profiler-detail": {
       "label": "Profiler Output",
       "html": "…and what was called, and how many times."
-    },
-    "bjoin-line": {
-      "label": "The Offending Line",
-      "html": "<code>data_bytes = b''.join(raw)</code> in <a href=\"https://github.com/kellen-sun/Forge/commit/0cfeb18f66a66d6d1a035373e083cdd962a7fde2\" target=\"_blank\" rel=\"noopener\">commit 0cfeb18 ↗</a>."
     },
     "bjoin-commit": {
       "label": "GitHub Commit",
