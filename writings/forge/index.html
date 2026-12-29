@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Forging Metal — Kellen Sun</title>
+  <title>Forging Metal: From Knowing Nothing to Interning on AI Compilers — Kellen Sun</title>
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -353,11 +353,10 @@
     }
 
     aside.lesson .lesson-label {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
-      font-size: 0.76rem;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 0.96rem;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      font-style: italic;
       color: var(--lesson-border);
       margin-bottom: 0.55rem;
     }
@@ -773,12 +772,12 @@
     </div>
     <div>
       <ul class="toc-list" id="tocList">
-        <li><a href="#intro">What is Forge?</a></li>
+        <li><a href="#intro">First of all, what is Forge?</a></li>
         <li><a href="#act-1">How it started</a></li>
-        <li><a href="#act-2">C++ shenanigans</a></li>
-        <li><a href="#act-3">@forge JIT</a></li>
-        <li><a href="#act-4">Agents &amp; Fusion</a></li>
-        <li><a href="#epilogue">Benchmarks &amp; Epilogue</a></li>
+        <li><a href="#act-2">C++ land and some other shenanigans</a></li>
+        <li><a href="#act-3">@forge; not an Instagram handle</a></li>
+        <li><a href="#act-4">The agents try to take over</a></li>
+        <li><a href="#epilogue">What's ahead? Epilogue and benchmarks</a></li>
       </ul>
       <div class="progress-pct" id="progressPct">0%</div>
     </div>
@@ -792,7 +791,7 @@
         15 min read (I pointed out places along the way where you can scroll for your short attention span)
       </div>
 
-      <h1 class="post-title">Forging Metal: 18 Months Building a GPU Tensor Compiler</h1>
+      <h1 class="post-title">Forging Metal: From Knowing Nothing to Interning on AI Compilers</h1>
 
       <div class="meta-below">
         <span>December 28, 2026</span>
@@ -800,15 +799,12 @@
         <a href="https://github.com/kellen-sun/Forge" target="_blank" rel="noopener">github.com/kellen-sun/Forge ↗</a>
       </div>
 
-      <p class="post-sub">Intended to be understandable without any background in the topics discussed.</p>
-
       <div class="disclosure">
         <strong>Use of AI disclosure:</strong> This essay was completely written by me and reviewed by friends and AI. There are notes along the way that (attempt to transparently) discuss AI use in the code. The website visuals and interactive effects were made with AI.
       </div>
 
       <p>
-        Over about 1.5 years, I spent a few hours every couple of weekends working on Forge (a
-        <span class="note-ref" data-note="tensor-lib">tensor library</span><span class="onboard-hint">(hover or click dotted text!)</span>).
+        Over about 1.5 years, I spent a few hours every couple of weekends working on Forge (a tensor library).
         This is the story of the journey, at least from my biased recounting, and what I learned (metaphorical friends I met along the way). This write-up aims to crystallize the content and lessons I've learned, reflect on my personal journey as it relates to software engineering, and review the past season of my life.
       </p>
 
@@ -820,7 +816,7 @@
       <h2 id="intro">First of all, what is Forge?</h2>
 
       <p>
-        Forge, as I said, is a tensor library in Python. It can be installed using <code>pip install forge-metal</code> and imported as usual: <code>import Forge</code>. Its primary purpose is to provide a <span class="note-ref" data-note="simple-api">simple</span> interface to Apple Silicon's GPUs. It can execute both eagerly and through a JIT compiler. It's similar to libraries like NumPy, PyTorch, JAX, and MLX. Here's an example from the repo README:
+        Forge, as I said, is a tensor library in Python. It can be installed using <code>pip install forge-metal</code> and imported as usual: <code>import Forge</code>. Its primary purpose is to provide a simple interface to Apple Silicon's GPUs. It can execute both <span class="note-ref" data-note="define-eagerly">eagerly</span><span class="onboard-hint">(hover or click dotted text!)</span> and through a JIT compiler. It's similar to libraries like NumPy, PyTorch, JAX, and MLX. Here's an example from the repo README:
       </p>
 
       <pre><code>from Forge import Array, forge
@@ -865,7 +861,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </div>
 
       <p>
-        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to get my ropes in. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "dispatch" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
+        So, as I was saying, I made some simpler <span class="note-ref" data-note="simple-kernels">kernels</span> to get my ropes in. I realized I needed to write these Metal files and did, then was pointed towards some Python libraries that could <span class="note-ref" data-note="not-last-layer">compile</span> and "<span class="note-ref" data-note="define-dispatch">dispatch</span>" them. Some early attempts are visible in <a class="ext" href="https://github.com/kellen-sun/Forge/blob/old-main/loadMetal.py" target="_blank" rel="noopener">loadMetal.py</a>. As you can see, this used a <span class="note-ref" data-note="sketchy-lib">sketchy library</span> to compile and dispatch the simple kernels I had. At this point, I had given up on denoising; I wanted a better understanding of this kernel process.
       </p>
 
       <p>
@@ -881,7 +877,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <aside class="lesson">
-        <div class="lesson-label">Lesson 1 — Profiling is a thing</div>
+        <div class="lesson-label">A lesson along the way:</div>
         <p>
           To analyze what was taking so long, I imported a profiler and ran my code under it. An hour of trial and error later, the profiler finally showed me how long each function <span class="note-ref" data-note="profiler-detail">took</span>. I got more detail than necessary, but I found one <span class="note-ref" data-note="bjoin-line">line</span>…
         </p>
@@ -914,7 +910,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Then I <span class="note-ref" data-note="nanobind-pr">linked</span> <code>array_handle</code> with the Python-side <span class="note-ref" data-note="array-tensor"><code>Array</code></span> object this project uses. Using the metadata the class held allowed having N-dimensional attributes—<code>shape</code>, <code>strides</code>, and <code>offset</code>—to support slicing, transposes, reshaping, and views. Alongside these new ways to interpret data, I also expanded the supported <span class="note-ref" data-note="ops-list">operations</span>.
+        Then I <span class="note-ref" data-note="nanobind-pr">linked</span> <code>array_handle</code> with the Python-side <span class="note-ref" data-note="array-tensor"><code>Array</code></span> object this project uses. Using the metadata the class held allowed having N-dimensional attributes—<code>shape</code>, <span class="note-ref" data-note="define-stride"><code>strides</code></span>, and <code>offset</code>—to support slicing, transposes, reshaping, and views. Alongside these new ways to interpret data, I also expanded the supported <span class="note-ref" data-note="ops-list">operations</span>.
       </p>
 
       <p>
@@ -922,7 +918,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <ul>
-        <li>The switch from <code>std::vector</code> to <code>std::span</code> (saves a memory <span class="note-ref" data-note="span-pr">copy</span>)</li>
+        <li>The switch from <code>std::vector</code> to <span class="note-ref" data-note="define-span"><code>std::span</code></span> (saves a memory <span class="note-ref" data-note="span-pr">copy</span>)</li>
         <li>Proper use of GitHub PRs/<span class="note-ref" data-note="branches-pr">branches</span></li>
         <li>Lazy GPU sync (no need to read data back to the Python side unless data is <span class="note-ref" data-note="lazy-sync-pr">needed</span>)</li>
         <li>Proper testing infrastructure (e2e pytest and later <span class="note-ref" data-note="gtest-pr">gtests</span>), and <span class="note-ref" data-note="ci-pr">CI</span></li>
@@ -937,7 +933,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <aside class="lesson">
-        <div class="lesson-label">Lesson 2 — Another lesson, I guess (Views &amp; Abstraction Boundaries)</div>
+        <div class="lesson-label">Another lesson, I guess:</div>
         <p>
           Upon testing my code and the various features I was adding, I found a curious bug with the synchronization of views. But what is a view, you might ask? Consider an <code>Array</code>, <code>a = [[0, 1], [2, 3]]</code>; then the subtensor composed of <code>[0, 1]</code> is a "view", namely <code>a[0]</code>. Depending on the library and convention used, views may or may not use new memory. In Forge, they share the same underlying memory. Thus <code>b = a[0]</code> and <code>a</code> share the same data, and modifying <code>b</code> changes <code>a</code>.
         </p>
@@ -1022,7 +1018,7 @@ def f(x, y):
       </p>
 
       <aside class="lesson">
-        <div class="lesson-label">Lesson 3 — Know your shit</div>
+        <div class="lesson-label">Lesson: know your shit</div>
         <p>
           In June 2026, I interviewed at Tesla for a position on AI compilers. During the last round, I was asked to talk about a project I was proud of. I described Forge, and my interviewer opened my resume, clicked on the GitHub link, and shared his screen. "Walk me through the code," they said. I started to talk about the path the code took through the symbolic arrays. "Which file is that?" I pointed it out, and my interviewer opened it.
         </p>
@@ -1034,7 +1030,7 @@ def f(x, y):
         </p>
         <p>Through this unorthodox interview, it dawned on me that:</p>
         <ol>
-          <li>Despite the work I had put in, this project was definitely <em>simple</em> compared to production libraries.</li>
+          <li>Despite the work I had put in, this project was definitely <span class="note-ref" data-note="simple-loc"><em>simple</em></span> compared to production libraries.</li>
           <li>My interviewer's extensive experience made spotting that bug effortless—experience writing and reading code is still incredibly valuable (despite AI agents).</li>
           <li>At least I didn't have an entire project authored by Claude that I couldn't discuss for an hour.</li>
         </ol>
@@ -1081,7 +1077,7 @@ def f(x, y):
       </p>
 
       <p>
-        Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), common subexpression elimination, constant folding, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing and byte-for-byte codegen goldens). Let's look at the output of DCE on our worked example:
+        Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), <span class="note-ref" data-note="define-cse-cf">common subexpression elimination, constant folding</span>, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing and byte-for-byte codegen goldens). Let's look at the output of DCE on our worked example:
       </p>
 
       <figure class="diagram">
@@ -1094,13 +1090,13 @@ def f(x, y):
       </p>
 
       <p>
-        Then came the fusion pass. As a reminder, fusion is the fruit that we are attempting to reap. Fusing two operations (say <code>(a + b) * c</code>) lets us keep the result of <code>a + b</code> in GPU registers without having to expensively write it out and fetch it back from global memory just to multiply it by <code>c</code> right after. Of course, we can't always do this (maybe sometimes we use <code>a + b</code> elsewhere), but that's for the compiler to figure out.
+        Then came the fusion pass. As a reminder, fusion is the fruit that we are attempting to reap. Fusing two operations (say <code>(a + b) * c</code>) lets us keep the result of <code>a + b</code> in <span class="note-ref" data-note="define-registers">GPU registers</span> without having to expensively write it out and fetch it back from global memory just to multiply it by <code>c</code> right after. Of course, we can't always do this (maybe sometimes we use <code>a + b</code> elsewhere), but that's for the compiler to figure out.
       </p>
 
       <p>As it turns out, there was a subtle bug in the fusion pass that I approved.</p>
 
       <aside class="lesson">
-        <div class="lesson-label">Last Lesson — Mutating Agents (The Aliasing Payoff)</div>
+        <div class="lesson-label">Last lesson, mutating agents:</div>
         <p>
           Remember that comment I left in <code>memory_arena.cpp</code> back in February? Consider fusing the elementwise operations in our worked example into one kernel. <em>Where</em> should we place it? Parts of it happen before the in-place update <code>x[0] = 99.0</code> (reading the old <code>x</code>), and parts of it happen after (reading the new <code>x</code>). If fusion pulls everything into a single kernel at the end, <code>a = x + y</code> accidentally reads the overwritten <code>99.0</code>—returning <code>[200, 6, 8, 10]</code> instead of <code>[102, 6, 8, 10]</code>!
         </p>
@@ -1110,7 +1106,7 @@ def f(x, y):
           <li>Version storage logically and snapshot the old buffer right before an overwrite whenever a later kernel still needs it.</li>
         </ol>
         <p>
-          We settled on the second option (<span class="note-ref" data-note="functionalize-pr"><code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code></span>): every in-place <code>UPDATE</code> gets a new logical version so optimization passes stay clean, and if a fused kernel still needs an older version after an overwrite, a <code>COPY</code> is inserted right before the write (with zero overhead when a graph has no in-place updates).
+          We settled on the second option (<a class="ext" href="https://github.com/kellen-sun/Forge/pull/67" target="_blank" rel="noopener"><code>FunctionalizePass</code> + <code>SnapshotStaleReadsPass</code></a>): every in-place <code>UPDATE</code> gets a new logical version so optimization passes stay clean, and if a fused kernel still needs an older version after an overwrite, a <code>COPY</code> is inserted right before the write (with zero overhead when a graph has no in-place updates).
         </p>
         <figure class="diagram" style="margin: 1rem 0;">
           <img src="img/diagram_4_fusion_and_aliasing.png" alt="Elementwise fusion with and without functionalization and stale read snapshots" loading="lazy">
@@ -1156,7 +1152,7 @@ def f(x, y):
       </div>
 
       <p>
-        Clearly, fusion and the JIT compiler work, as can be seen by the huge speedup over the eager path—and even edging out eager PyTorch MPS and eager MLX on pure fused chains! Using Apple's <span class="note-ref" data-note="mps-matmul-link">MPS matmul</span> keeps eager matmul on par with other libraries, while more tuning (like threadgroup tiling or <code>simdgroup_matrix</code>) would be needed to make the compiled matmul kernel fast. <code>mx.compile</code> is still best.
+        Clearly, fusion and the JIT compiler work, as can be seen by the huge speedup over the eager path—and even edging out eager PyTorch MPS and eager MLX on pure fused chains! Using Apple's <span class="note-ref" data-note="mps-matmul-link">MPS matmul</span> keeps eager matmul on par with other libraries, while more tuning (like <span class="note-ref" data-note="define-tiling">threadgroup tiling</span> or <code>simdgroup_matrix</code>) would be needed to make the compiled matmul kernel fast. <code>mx.compile</code> is still best.
       </p>
 
       <p>
@@ -1210,13 +1206,13 @@ def f(x, y):
   <!-- Modular Note Data (Easy to update whenever Google Doc changes!) -->
   <script id="notes-data" type="application/json">
   {
-    "tensor-lib": {
-      "label": "Aside",
-      "html": "A library for N-dimensional arrays (scalars, vectors, matrices, and higher-D blocks of numbers) that runs math operations fast—here, on Apple Silicon GPUs."
+    "define-eagerly": {
+      "label": "Definition — Eager Execution",
+      "html": "Executing each operation immediately one at a time instead of batching them as a whole function."
     },
-    "simple-api": {
-      "label": "Forge API",
-      "html": "See the full user-facing API in <a href=\"https://github.com/kellen-sun/Forge/blob/main/py/Forge/array.py\" target=\"_blank\" rel=\"noopener\">py/Forge/array.py ↗</a> and <a href=\"https://github.com/kellen-sun/Forge/blob/main/py/Forge/ops.py\" target=\"_blank\" rel=\"noopener\">ops.py ↗</a>."
+    "simple-loc": {
+      "label": "Codebase Size",
+      "html": "The whole project is only around 4,000 lines of source code."
     },
     "generated-kernel": {
       "label": "Generated Metal Shader (.metal)",
@@ -1246,13 +1242,17 @@ def f(x, y):
       "label": "Plot Twist",
       "html": "(It turns out GPU kernels aren't the last layer.)"
     },
+    "define-dispatch": {
+      "label": "Definition — Dispatch",
+      "html": "Sending a compiled GPU kernel and its thread grid to the command queue to actually run it."
+    },
     "sketchy-lib": {
       "label": "Aside",
       "html": "(Did I mention I'm quite against installing those?)"
     },
     "ast-cs241": {
-      "label": "Background",
-      "html": "(I had some familiarity with compilers having taken CS241 by then.)"
+      "label": "AST",
+      "html": "Abstract Syntax Tree—a tree representing the Python source code's structure. (I had some familiarity with compilers having taken CS241 by then.)"
     },
     "stupidly-note": {
       "label": "Implementation Detail",
@@ -1279,16 +1279,20 @@ def f(x, y):
       "html": "Which is why the original Python prototype still sits in <a href=\"https://github.com/kellen-sun/Forge/tree/old-main\" target=\"_blank\" rel=\"noopener\">old-main ↗</a>."
     },
     "array-handle-code": {
-      "label": "Source Code",
-      "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/include/array_handle.h\" target=\"_blank\" rel=\"noopener\">cpp/include/array_handle.h ↗</a>"
+      "label": "array_handle.h",
+      "html": "<pre><code>class ArrayHandle {\n  std::vector&lt;int64_t&gt; shape_;\n  std::vector&lt;int64_t&gt; strides_;\n  size_t offset_;\n  std::shared_ptr&lt;ArrayStorage&gt; storage_;\n};</code></pre><div class=\"note-card-foot\"><a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/include/array_handle.h\" target=\"_blank\" rel=\"noopener\">cpp/include/array_handle.h ↗</a></div>"
     },
     "define-buffer": {
       "label": "Definition — Buffer",
-      "html": "A contiguous chunk of raw bytes in memory (here an <code>MTLBuffer</code> in Apple Silicon's unified CPU/GPU memory) that stores the raw floats before you interpret them with a shape or strides."
+      "html": "A contiguous chunk of raw bytes in memory (here an <code>MTLBuffer</code> in Apple Silicon's unified memory) that stores raw floats before any shape metadata is used to interpret them."
+    },
+    "define-stride": {
+      "label": "Definition — Stride",
+      "html": "The number of steps you must jump in physical memory to take one step in a certain dimension."
     },
     "pimpl-pr": {
-      "label": "PR #39 — PIMPL",
-      "html": "Pointer-to-Implementation pattern to hide Objective-C++ Metal types from pure C++ headers: <a href=\"https://github.com/kellen-sun/Forge/pull/39\" target=\"_blank\" rel=\"noopener\">PR #39 ↗</a>"
+      "label": "PIMPL — PR #39",
+      "html": "Pointer to implementation; hides a class's implementation details behind an opaque pointer. Useful here to hide details about the ObjC side from C++ headers. <a href=\"https://github.com/kellen-sun/Forge/pull/39\" target=\"_blank\" rel=\"noopener\">PR #39 ↗</a>"
     },
     "nanobind-pr": {
       "label": "PR #21 — nanobind",
@@ -1305,6 +1309,10 @@ def f(x, y):
     "highlighting-joke": {
       "label": "highlighting",
       "empty": true
+    },
+    "define-span": {
+      "label": "Definition — std::span",
+      "html": "A wrapper around a pointer + length view into existing memory without owning that memory."
     },
     "span-pr": {
       "label": "PR #2 — std::span",
@@ -1364,7 +1372,7 @@ def f(x, y):
     },
     "symbolic-how": {
       "label": "How Tracing Works",
-      "html": "Python operator overloads (<code>__add__</code>, <code>__mul__</code>, <code>__setitem__</code>, etc.) on <code>SymbolicArray</code> append a new <code>Node</code> to the active <code>Graph</code> instead of launching a GPU kernel, then return a new <code>SymbolicArray</code> wrapping that node."
+      "html": "We overload operators like <code>__add__</code> on <code>SymbolicArray</code>, which then appends a new <code>Node</code> to the active graph and passes the new node along:<pre><code>def _binary_op(self, op_code, other):\n  new_node = Node(op_code, [self.node, other.node], ...)\n  graph.CURRENT_GRAPH.add(new_node)\n  return SymbolicArray(new_node)</code></pre>"
     },
     "dag-note": {
       "label": "Graph Type",
@@ -1407,16 +1415,20 @@ def f(x, y):
       "html": "<a href=\"https://www.aven.com\" target=\"_blank\" rel=\"noopener\">aven.com ↗</a>"
     },
     "compiler-passes-link": {
-      "label": "Source Code",
-      "html": "See <code>optimize_graph</code> in <a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/compiler.cpp#L14\" target=\"_blank\" rel=\"noopener\">cpp/src/compiler.cpp#L14 ↗</a>."
+      "label": "compiler.cpp#L14",
+      "html": "<pre><code>void optimize_graph(IR&amp; ir) {\n  PassManager pm;\n  pm.addPass(make_unique&lt;ShapeInferPass&gt;());\n  pm.addPass(make_unique&lt;FunctionalizePass&gt;());\n  // ... Canonicalize, ConstantFold, CSE,\n  // ElementwiseFusion, DCE, SnapshotStaleReads\n  pm.run(ir);\n}</code></pre><div class=\"note-card-foot\"><a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/compiler.cpp#L14\" target=\"_blank\" rel=\"noopener\">cpp/src/compiler.cpp#L14 ↗</a></div>"
     },
     "dce-code": {
       "label": "Source Code",
       "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/dce.cpp\" target=\"_blank\" rel=\"noopener\">cpp/src/dce.cpp ↗</a>"
     },
-    "functionalize-pr": {
-      "label": "PR #67 — Functionalize & Snapshot",
-      "html": "Added <code>FunctionalizePass</code> and <code>SnapshotStaleReadsPass</code> (with <strong>@BillJJ</strong>): <a href=\"https://github.com/kellen-sun/Forge/pull/67\" target=\"_blank\" rel=\"noopener\">PR #67 ↗</a>"
+    "define-cse-cf": {
+      "label": "CSE & Constant Folding",
+      "html": "CSE avoids calculating the same expression that's reused twice; constant folding pre-computes math on known constants and propagates them at compile time."
+    },
+    "define-registers": {
+      "label": "Definition — GPU Registers",
+      "html": "Fastest, smallest on-chip memory sitting right next to the GPU thread."
     },
     "agent-mistakes": {
       "label": "Caveat",
@@ -1427,8 +1439,12 @@ def f(x, y):
       "html": "<a href=\"https://github.com/kellen-sun/Forge/blob/main/README.md\" target=\"_blank\" rel=\"noopener\">github.com/kellen-sun/Forge/README.md ↗</a>"
     },
     "mps-matmul-link": {
-      "label": "Source Code",
-      "html": "Apple's <code>MPSMatrixMultiplication</code> wrapper in <a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/array_matmul.mm\" target=\"_blank\" rel=\"noopener\">cpp/src/array_matmul.mm ↗</a>."
+      "label": "array_matmul.mm#L16",
+      "html": "Delegates eager matmul to Apple's hardware-tuned <code>MPSMatrixMultiplication</code>:<pre><code>[kernel encodeToCommandBuffer:cmd\n                   leftMatrix:matA\n                  rightMatrix:matB\n                 resultMatrix:matC];</code></pre><div class=\"note-card-foot\"><a href=\"https://github.com/kellen-sun/Forge/blob/main/cpp/src/array_matmul.mm#L16\" target=\"_blank\" rel=\"noopener\">cpp/src/array_matmul.mm#L16 ↗</a></div>"
+    },
+    "define-tiling": {
+      "label": "Definition — Threadgroup Tiling",
+      "html": "Load small tiles of a matrix at a time to use the built-in matmul instruction."
     },
     "agent-recounting": {
       "label": "Agent Git Archaeology Summary",
