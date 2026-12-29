@@ -561,6 +561,20 @@
       line-height: 1.45;
     }
 
+    figure.meme {
+      margin: 1.35rem auto 1.65rem;
+      max-width: 280px;
+      text-align: center;
+    }
+
+    figure.meme img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
     .lightbox {
       position: fixed;
       inset: 0;
@@ -1170,6 +1184,10 @@ def f(x, y):
       <p>
         Talking to folks in industry, I learned the key idea of defining passes that edit the intermediate representation step by step for optimizations before outputting. I introduced a <code>PassManager</code>, which holds a <span class="note-ref" data-note="compiler-passes-link">list of passes</span> to be applied one by one.
       </p>
+
+      <figure class="meme">
+        <img src="img/xqc_swarm.jpg" alt="xQc MEGA SWARM meme" loading="lazy">
+      </figure>
 
       <p>
         Over the span of about 2 days in September, after the <code>PassManager</code> groundwork was laid, I sent agents to tackle the most common compiler optimizations (dead code elimination (<span class="note-ref" data-note="dce-code">DCE</span>), <span class="note-ref" data-note="define-cse-cf">common subexpression elimination, constant folding</span>, etc.). The outputs were much easier to review and comprehend now that I had spent many months working on the project and had laid the infrastructure and foundation (including testing and byte-for-byte codegen goldens). Let's look at the output of DCE on our worked example:
