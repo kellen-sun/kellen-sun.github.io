@@ -978,7 +978,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        So (around late April) I decided to dig into it since I had nothing better to do. This, I think, is a decision that aged well. I quickly prompted a chat interface to try and learn about these "gpu kernels". The AI spewed some technical description that glossed over my head. I thought, "maybe this is one of those things that are much simpler when you look at some code". So, I asked for some applications. One piqued my interest: denoising sound.
+        So (around late April) I decided to dig into it since I had nothing better to do. This, I think, is a decision that aged well. I quickly prompted a chat interface to try and learn about these "GPU kernels". The AI spewed some technical description that glossed over my head. I thought, "maybe this is one of those things that are much simpler when you look at some code". So, I asked for some applications. One piqued my interest: denoising sound.
       </p>
 
       <p>
@@ -986,7 +986,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Okay, but now what? I had no clue what this snippet did AT ALL. So, I tried to understand it with the help of the AI. I was now wrestling a funky numba <span class="note-ref" data-note="install-aversion">library</span> while wondering why the familiar numpy couldn't do the same job. I came to understand that these libraries all have their own little <span class="note-ref" data-note="peculiarities">peculiarities</span>. I guess at this point, I must've thought I should try to write the kernels themselves instead of calling this unfamiliar library.
+        Okay, but now what? I had no clue what this snippet did AT ALL. So, I tried to understand it with the help of the AI. I was now wrestling a funky Numba <span class="note-ref" data-note="install-aversion">library</span> while wondering why the familiar NumPy couldn't do the same job. I came to understand that these libraries all have their own little <span class="note-ref" data-note="peculiarities">peculiarities</span>. I guess at this point, I must've thought I should try to write the kernels themselves instead of calling this unfamiliar library.
       </p>
 
       <div class="aside-box">
@@ -1002,7 +1002,7 @@ print(f(a, b).list())  # traces, compiles, and runs</code></pre>
       </p>
 
       <p>
-        Let's take a moment to dive into it. It starts with a decorator (<code>@metal</code> sitting above a function declaration) that <code>forge.py</code> would pick up. The goal of a decorator is to take in the function and spit out another function to be used in its place (called the wrapper). I made some hardcoded examples to start with, such as matmul, sum, length. Then, the decorator would ingest them and <span class="note-ref" data-note="stupidly-note">stupidly</span> analyze the function body using the Python <span class="note-ref" data-note="ast-cs241">ast library</span>. I would pick up the pieces I wanted and (very sketchily using string manipulation) combine them into a <code>.metal</code>-style string that could be run for the desired result.
+        Let's take a moment to dive into it. It starts with a decorator (<code>@metal</code> sitting above a function declaration) that <code>forge.py</code> would pick up. The goal of a decorator is to take in the function and spit out another function to be used in its place (called the wrapper). I made some hardcoded examples to start with, such as matmul, sum, length. Then, the decorator would ingest them and <span class="note-ref" data-note="stupidly-note">stupidly</span> analyze the function body using the Python <span class="note-ref" data-note="ast-cs241"><code>ast</code> library</span>. I would pick up the pieces I wanted and (very sketchily using string manipulation) combine them into a <code>.metal</code>-style string that could be run for the desired result.
       </p>
 
       <p>
@@ -1277,7 +1277,7 @@ def f(x, y):
       </p>
 
       <ol>
-        <li>wrapping lists/numpy into <code>Forge.Array</code> objects, which will execute kernels eagerly</li>
+        <li>wrapping lists/NumPy into <code>Forge.Array</code> objects, which will execute kernels eagerly</li>
         <li>or by wrapping a function with the decorator <code>@forge</code>, which will run the compiler <span class="note-ref" data-note="pass-list">passes</span> and save the compiled kernel</li>
       </ol>
 
